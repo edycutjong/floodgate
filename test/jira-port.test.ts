@@ -127,6 +127,7 @@ describe('RestJiraPort', () => {
         return ok({
           transitions: [
             { id: '5', name: 'Resolve', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true, allowedValues: [{ id: '10001', name: "Won't do" }, { id: '10000', name: 'Done' }] } } },
+            { id: '9', name: 'Resolve (refusals only)', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true, allowedValues: [{ id: '10001', name: "Won't do" }] } } },
             { id: '6', name: 'Close', to: { id: '5', statusCategory: { key: 'done' } } },
             { id: '7', name: 'Escalate', to: { id: '3', statusCategory: { key: 'indeterminate' } }, fields: { customfield_1: { required: true } } },
             { id: '8', name: 'Resolve (no values)', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true } } },

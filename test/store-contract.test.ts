@@ -116,7 +116,7 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     expect(await store.claimedBy(['K-2', 'K-3'])).toEqual({ 'K-2': 'j-a' });
   });
 
-  it('conditional item update, abandoned approvals and whole-job unclaim (a2a r03)', async () => {
+  it('conditional item update, abandoned approvals and whole-job unclaim', async () => {
     await store.insertItems([item('SUP-20', { jobId: 'j-c' }), item('SUP-21', { jobId: 'j-c' })]);
     expect(await store.updateItemIf('j-c', 'SUP-20', { step: 'CANCELLED' }, ['PENDING'])).toBe(true);
     expect(await store.updateItemIf('j-c', 'SUP-20', { step: 'CANCELLED' }, ['PENDING'])).toBe(false);

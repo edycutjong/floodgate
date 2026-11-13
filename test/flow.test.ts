@@ -231,7 +231,7 @@ describe('preview and Approve', () => {
     expect((await h.store.jobsForStorm(storm.stormId)).filter((j) => j.kind === 'FOLD' && j.approvedBy)).toHaveLength(1);
   });
 
-  it('Approve before onboarding chose the parent issue type is refused before any claim (a2a r03)', async () => {
+  it('Approve before onboarding chose the parent issue type is refused before any claim', async () => {
     const { h, p } = await stormWithDecoys();
     await h.store.upsertConfig({ ...h.cfg, parentIssueTypeId: null });
     const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);

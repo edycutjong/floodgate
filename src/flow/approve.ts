@@ -115,10 +115,17 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   if (!(await store.insertJob(j))) throw new ApproveError('Could not record the fold job: approve again');
   if (accepted) {
     let decided = false;
+    let threw = false;
     try {
       decided = await store.updateJob(accepted, { status: 'ACCEPTED' }, ['PROPOSED']);
+    } catch (e) {
+      threw = true;
+      throw e;
     } finally {
       if (!decided) await store.updateJob(jobId, { status: 'SUPERSEDED', fingerprint: `void|${jobId}` }, ['PROPOSED']);
+      // A CAS that threw may still have applied: give the proposal back. (A CAS that returned false means another
+      // approver decided it; that decision is left alone.)
+      if (threw) await store.updateJob(accepted, { status: 'PROPOSED' }, ['ACCEPTED']);
     }
     if (!decided) throw new ApproveError('This proposal was already decided or replaced: review the storm again');
   }

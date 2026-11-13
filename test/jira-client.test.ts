@@ -122,7 +122,7 @@ describe('JiraClient', () => {
   });
 });
 
-describe('parseRetryAfter (a2a r03)', () => {
+describe('parseRetryAfter', () => {
   it('delta-seconds, an HTTP-date, and junk (never NaN)', () => {
     const now = Date.parse('2026-11-14T00:00:00Z');
     expect(parseRetryAfter('30', now)).toBe(30);

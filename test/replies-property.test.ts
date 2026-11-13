@@ -32,7 +32,7 @@ describe('D5 boundary property', () => {
   });
 });
 
-describe('boundary hardening (a2a r03)', () => {
+describe('boundary hardening', () => {
   const others = [{ key: 'SUP-601', orgIds: ['o2'], orgNames: ['AB'], reporterName: 'Li' }];
   const self = { key: 'SUP-600', orgIds: ['o1'], orgNames: ['Acme Freight'], reporterName: 'Dana Reyes' };
   const ctx = { self, others, projectKey: 'SUP', internalKeys: ['SUP-1'] };

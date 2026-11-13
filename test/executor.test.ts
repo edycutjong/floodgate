@@ -372,7 +372,7 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('cascade-y'))!.nTotal).toBe(4);
   });
 
-  it('a cascade killed between two insert chunks selects the rest on its next run (a2a r03)', async () => {
+  it('a cascade killed between two insert chunks selects the rest on its next run', async () => {
     const h = await harness();
     const { jobId, stormId } = await approvedFold(h, 4);
     await h.run(jobId);
@@ -390,7 +390,7 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('cascade-y'))!).toMatchObject({ status: 'DONE', nTotal: 4 });
   });
 
-  describe('fail closed (a2a r03)', () => {
+  describe('fail closed', () => {
     it('a link that lands the wrong way round is caught by the re-read: no reply, no transition, item FAILED', async () => {
       const h = await harness();
       const { jobId, keys } = await approvedFold(h, 3);

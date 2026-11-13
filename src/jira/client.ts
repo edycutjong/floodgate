@@ -80,7 +80,7 @@ export interface Transition {
   toStatusId: string;
   toStatusCategory: string;
   requiredFields: string[];
-  /** When the transition screen requires Resolution: the value to send (Done / Fixed / Resolved first, else the first offered). */
+  /** When the transition screen requires Resolution: the value to send (Done / Fixed / Resolved / Complete only). */
   resolutionId?: string;
 }
 
@@ -218,7 +218,9 @@ export class JiraClient {
     }>('GET', p`/rest/api/3/issue/${issueKey}/transitions?expand=transitions.fields`);
     return r.transitions.map((t) => {
       const res = t.fields?.resolution?.allowedValues ?? [];
-      const pick = res.find((v) => /^(done|fixed|resolved)$/i.test(v.name ?? '')) ?? res[0];
+      // Only a value that reads as a fix: no fallback to the first offered (it may be "Won't Do" or "Unresolved"); with
+      // none, the transition is not offered at all.
+      const pick = res.find((v) => /^(done|fixed|resolved|completed?)$/i.test(v.name ?? ''));
       return {
         id: t.id,
         name: t.name,
@@ -281,7 +283,6 @@ export class JiraClient {
     return (r.fields[orgFieldId] ?? []).map((o) => String(o.id));
   }
 
-  /** Internal note on a request (agents only, never on the portal). */
   /**
    * Internal (agent-only) note through the platform API, so it also works on an issue that is not a customer request
    * (the internal parent: `/servicedeskapi/request/{key}/comment` 404s there). `sd.public.comment` internal:true is

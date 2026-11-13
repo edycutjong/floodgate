@@ -73,7 +73,7 @@ describe('intent guard', () => {
   });
 });
 
-describe('code-free score (a2a r03)', () => {
+describe('code-free score', () => {
   it('a long shared error code cannot carry the code-free score through the character channel', () => {
     const code = 'AUTH-123456789012345678901234567890';
     const x = vectorize({ key: 'SUP-1', summary: `${code} outage`, description: '' });

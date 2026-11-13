@@ -72,7 +72,7 @@ export interface ScorerConfig {
   sTextMin: number;
 }
 
-// sTextMin 0.12 (was 0.16): re-pinned when the code-free score stopped counting the code's own character shingles
-// (a2a r03). Sweep on both seeds: 0.08 folds a decoy; 0.12 keeps 0 false folds with a 0.04 margin to the nearest
+// sTextMin 0.12 (was 0.16): re-pinned when the code-free score stopped counting the code's own character shingles.
+// Sweep on both seeds: 0.08 folds a decoy; 0.12 keeps 0 false folds with a 0.04 margin to the nearest
 // code-sharing decoy (0.08) and recall >= 94.1% on every coded run; 0.16 would drop recall to 88.2%.
 export const DEFAULT_SCORER: ScorerConfig = { sFold: 0.22, sNear: 0.2, sFoldFloor: 0.22, sTextMin: 0.12 };

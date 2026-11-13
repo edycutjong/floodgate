@@ -420,7 +420,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
           never add one, and nothing is linked or sent until you press Approve.
         </p>
       )}
-      {p.truncated && <p className="fg-alert">More than 500 requests in the window: the stormMore than 500 requests in the window: the oldest are not shown.apos;s own requests are kept first, the oldest other requests are not shown.</p>}
+      {p.truncated && <p className="fg-alert">More than 500 requests in the window: the storm&apos;s own requests are kept first, the oldest other requests are not shown.</p>}
       {view.fold.length === 0 && p.rows.some((r) => r.code === 'NOT_CUSTOMER') && (
         <p className="fg-alert" role="status">
           Requests raised by Jira users (agents, admins) are never folded, only customers&apos; requests are. To try Floodgate, use

@@ -76,7 +76,7 @@ describe('authorization comes from Jira, never from inputs', () => {
 });
 
 describe('ledger feed', () => {
-  it('a warm instance does not keep skipping a project that was onboarded after its first event (a2a r03)', async () => {
+  it('a warm instance does not keep skipping a project that was onboarded after its first event', async () => {
     const h = await harness();
     const { deps } = world(h);
     const ev = (key: string) => ({ issue: { id: `id-${key}`, key, fields: { project: { id: '30000' } } } }); // no projectTypeKey
