@@ -45,7 +45,9 @@ async function timed(steps: StepResult[], step: string, fn: () => Promise<string
     steps.push({ step, ok: true, ms: Date.now() - t, detail });
     return true;
   } catch (e) {
-    const detail = e instanceof JiraError ? `${e.outcome} ${e.status} ${e.path} ${JSON.stringify(e.body).slice(0, 300)}` : String(e);
+    // Status and Jira's error keys only: an error body can echo field values (customer text).
+    const keys = e instanceof JiraError && e.body && typeof e.body === 'object' ? Object.keys((e.body as { errors?: object }).errors ?? {}).join(',') : '';
+    const detail = e instanceof JiraError ? `${e.outcome} ${e.status} ${e.path}${keys ? ` errors:${keys}` : ''}` : String(e).slice(0, 200);
     steps.push({ step, ok: false, ms: Date.now() - t, detail });
     return false;
   }
@@ -81,14 +83,14 @@ export async function runSpike(
     const t = types.find((x) => x.name === 'Problem/Incident');
     if (!t) {
       linkTypeName = types.find((x) => /relat/i.test(x.name))?.name ?? types[0]?.name ?? '';
-      return `Problem/Incident missing (V11) → fallback "${linkTypeName}" for the spike`;
+      return `Problem/Incident link type missing → fallback "${linkTypeName}" for the spike`;
     }
     return `Problem/Incident inward="${t.inward}" outward="${t.outward}"`;
   });
   await timed(steps, 'jira-create-parent', async () => {
     const types = await jira.listIssueTypes(projectId);
     const t = PARENT_TYPE_PREFERENCE.map((n) => types.find((x) => x.name === n && !x.subtask)).find(Boolean) ?? types.find((x) => !x.subtask);
-    if (!t) throw new Error('no issue type for the parent (V20)');
+    if (!t) throw new Error('no internal issue type (Problem, Incident or Task) for the parent');
     const r = await jira.createIssue({
       projectId,
       issueTypeId: t.id,
@@ -124,7 +126,7 @@ export async function runSpike(
     const list = ts.map((t) => `${t.name}→${t.toStatusCategory}${t.requiredFields.length ? `[req:${t.requiredFields.join('|')}]` : ''}`).join(', ');
     if (!input.doTransition) return `available: ${list} (not executed)`;
     const pending = ts.find((t) => t.toStatusCategory === 'indeterminate' && t.requiredFields.length === 0);
-    if (!pending) return `available: ${list}; no field-free in-progress transition (V18)`;
+    if (!pending) return `available: ${list}; no in-progress transition without required fields`;
     await jira.transition(requestKey, pending.id);
     return `executed "${pending.name}"; available: ${list}`;
   });

@@ -8,6 +8,7 @@ import { forgeTransport } from './jira/forge-transport';
 import { ensureSchema } from './sql/migrations';
 import { recordArrival, velocities } from './ledger';
 import { readSteps, recordStep, runSpike, SPIKE_LABEL } from './spike';
+import { assertRequestInProject, isRequestKey, probeBelongsTo, spikeProbeId, triggerProbeId } from './spike-scope';
 import { threshold } from './core/storm';
 import { PRODUCTION_STORM } from './core/types';
 
@@ -55,11 +56,10 @@ resolver.define('runSpike', async ({ payload, context }) => {
   await requirePermission(project.key, 'ADMINISTER_PROJECTS');
   await ensureSchema();
   const { requestKey, doTransition } = payload as { requestKey: string; doTransition?: boolean };
-  if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(requestKey ?? '')) throw new Error('requestKey must look like SUP-123');
   // Never trust inputs: the request must live in THIS project (as the viewer sees it), or the app would write to
   // another project's customer request.
-  const issueProjectId = await asUser().getIssueProjectId(requestKey);
-  if (issueProjectId !== project.id) throw new Error(`${requestKey} is not in ${project.key}`);
+  if (!isRequestKey(requestKey)) throw new Error('requestKey must look like SUP-123'); // before any REST call
+  assertRequestInProject(requestKey, await asUser().getIssueProjectId(requestKey), project);
   const probeId = spikeProbeId(project.id);
   const steps = await runSpike(asApp(), { probeId, requestKey, projectId: project.id, doTransition: Boolean(doTransition) });
   return { probeId, steps };
@@ -69,16 +69,15 @@ resolver.define('getSpike', async ({ payload, context }) => {
   const project = projectOf(context as ResolverContext);
   await requirePermission(project.key, 'ADMINISTER_PROJECTS');
   const probeId = String((payload as { probeId: string }).probeId ?? '');
-  if (!probeId.startsWith(spikeProbeId(project.id, ''))) throw new Error('probe belongs to another project');
-  return { steps: await readSteps(probeId) };
+  if (!probeBelongsTo(probeId, project.id)) throw new Error('probe belongs to another project');
+  const steps = await readSteps(probeId);
+  // The created-issue trigger records its row under the spike parent's key; show it beside the probe's own rows.
+  const parentKey = /parent=([A-Z][A-Z0-9_]*-\d+)/.exec(steps.find((s) => s.step === 'jira-create-parent')?.detail ?? '')?.[1];
+  if (parentKey) steps.push(...(await readSteps(triggerProbeId(project.id, parentKey))));
+  return { steps };
 });
 
 export const handler = resolver.getDefinitions();
-
-/** Probe ids carry the project id so getSpike can only read its own project's rows. */
-export function spikeProbeId(projectId: string, suffix: string = String(Date.now())): string {
-  return `spike-${projectId}-${suffix}`;
-}
 
 // ---------------------------------------------------------------- triggers
 interface IssueEvent {
@@ -86,17 +85,21 @@ interface IssueEvent {
   selfGenerated?: boolean;
 }
 
-/** avi:jira:created:issue — ledger feed. No ignoreSelf: app-created (seeded) requests must count (V3). */
+/** avi:jira:created:issue — ledger feed. No ignoreSelf: app-created (seeded) requests must count. */
 export async function onIssueCreated(event: IssueEvent): Promise<void> {
   const id = event.issue?.id;
   const key = event.issue?.key;
-  if (!id || !key) return;
+  const projectId = event.issue?.fields?.project?.id ? String(event.issue.fields.project.id) : '';
+  if (!id || !key || !projectId) {
+    console.warn('onIssueCreated: event without issue id/key/project, skipped');
+    return;
+  }
   await ensureSchema();
   const labels = event.issue?.fields?.labels ?? [];
   if (labels.includes(SPIKE_LABEL)) {
     // Spike evidence: the trigger fired for an app-created issue, and how late.
     const createdMs = Date.parse(event.issue?.fields?.created ?? '') || Date.now();
-    await recordStep(`trigger-${key}`, {
+    await recordStep(triggerProbeId(projectId, key), {
       step: 'trigger-created',
       ok: true,
       ms: Date.now() - createdMs,
@@ -109,18 +112,18 @@ export async function onIssueCreated(event: IssueEvent): Promise<void> {
   await recordArrival({
     issueId: id,
     issueKey: key,
-    projectId: String(event.issue?.fields?.project?.id ?? ''),
+    projectId,
     serviceKey: req.requestTypeId,
     createdMs: req.createdMs || Date.parse(event.issue?.fields?.created ?? '') || Date.now(),
     reporterId: req.reporterAccountId,
-    isCustomer: true, // refined in P1b (customer vs agent reporter)
+    isCustomer: true, // TODO: derive from the reporter's JSM customer status
     via: 'trigger',
   });
 }
 
-/** avi:jira:updated:issue (ignoreSelf) — cascade proposal when a Floodgate parent resolves. P1b. */
+/** avi:jira:updated:issue (ignoreSelf) — cascade proposal when a Floodgate parent resolves (next). */
 export async function onIssueUpdated(): Promise<void> {
-  /* P1b: parent resolved → PROPOSED cascade; never posts to customers without a human */
+  /* next: parent resolved → PROPOSED cascade; never posts to customers without a human */
 }
 
 /** avi:forge:installed:app — a hint only: schema migration runs async with retry (DDL is rate-limited). */
@@ -141,7 +144,7 @@ executorResolver.define('fold-job', async ({ payload }) => {
       detail: 'fold-queue event consumed',
     });
   }
-  // P1b: FOLD and CASCADE jobs (one chain per job under the storm writer lease).
+  // next: FOLD and CASCADE jobs (one chain per job under the storm writer lease).
 });
 export const executor = executorResolver.getDefinitions();
 
@@ -159,7 +162,7 @@ seederResolver.define('seed-job', async ({ payload }) => {
       }
     }
   }
-  // P1b: demo seeding, demo removal, install backfill.
+  // next: demo seeding, demo removal, install backfill.
 });
 export const seeder = seederResolver.getDefinitions();
 
@@ -185,8 +188,8 @@ export async function getStormAction(payload: ActionPayload): Promise<string> {
 
 // ---------------------------------------------------------------- schedules
 export async function janitor(): Promise<void> {
-  /* P1b: reconcile (JQL created >= -20m) + resume stale jobs */
+  /* next: reconcile (JQL created >= -20m) + resume stale jobs */
 }
 export async function hourly(): Promise<void> {
-  /* P1b: baselines, SUBSIDED, prune */
+  /* next: baselines, SUBSIDED, prune */
 }
