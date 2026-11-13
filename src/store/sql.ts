@@ -16,6 +16,8 @@ import type {
   PreviewSnapshot,
   ProjectConfig,
   RefusalRow,
+  SeedItem,
+  SeedProgress,
   Storm,
   Store,
 } from './types';
@@ -116,14 +118,38 @@ const ITEM_COLS: [keyof Item, string][] = [
   ['updatedMs', 'updated_ms'],
 ];
 
+const SEED_COLS: [keyof SeedProgress, string][] = [
+  ['projectId', 'project_id'],
+  ['seedJobId', 'seed_job_id'],
+  ['step', 'step'],
+  ['failedStep', 'failed_step'],
+  ['doneCount', 'done_count'],
+  ['total', 'total'],
+  ['lastError', 'last_error'],
+  ['startedMs', 'started_ms'],
+  ['clockStartMs', 'clock_start_ms'],
+  ['planJson', 'plan_json'],
+  ['stateJson', 'state_json'],
+  ['leaseOwner', 'lease_owner'],
+  ['leaseUntilMs', 'lease_until_ms'],
+  ['updatedMs', 'updated_ms'],
+];
+const SEED_ITEM_COLS: [keyof SeedItem, string][] = [
+  ['jobId', 'job_id'],
+  ['rowId', 'row_id'],
+  ['issueKey', 'issue_key'],
+  ['state', 'state'],
+  ['atMs', 'at_ms'],
+];
+
 const NUMERIC = new Set([
   'window_min', 'k_mult', 'n_min', 'baseline_days', 's_fold', 's_near', 's_fold_floor', 's_text_min', 'minutes_per_request',
   'updated_at', 't0_ms', 'detected_ms', 'peak_v', 'threshold', 'baseline', 'n_total', 'n_done', 'n_skipped', 'n_failed',
-  'attempts', 'updated_ms',
+  'attempts', 'updated_ms', 'done_count', 'total', 'lease_until_ms', 'at_ms',
 ]);
 const NULLABLE_NUMERIC = new Set([
   'demo_compression', 'last_reconcile_at', 'reconcile_inflight_until', 'subsided_ms', 'writer_until_ms', 'approved_ms',
-  'heartbeat_ms', 'started_ms', 'finished_ms', 'resume_at_ms', 'post_updated_ms', 'unknown_at_ms',
+  'heartbeat_ms', 'started_ms', 'clock_start_ms', 'finished_ms', 'resume_at_ms', 'post_updated_ms', 'unknown_at_ms',
 ]);
 
 function toCol(col: string, v: unknown): unknown {
@@ -427,5 +453,52 @@ export class SqlStore implements Store {
   async auditFor(stormId: string) {
     const r = await this.db.query(`SELECT * FROM audit_event WHERE storm_id = ? ORDER BY at_ms, id`, [stormId]);
     return r.map((x) => ({ atMs: n(x.at_ms), actor: s(x.actor), action: s(x.action), stormId: sn(x.storm_id), detail: s(x.detail) }));
+  }
+
+  async getSeed(projectId: string) {
+    const r = await this.db.query(`SELECT * FROM seed_progress WHERE project_id = ?`, [projectId]);
+    return r[0] ? fromRow<SeedProgress>(r[0], SEED_COLS) : null;
+  }
+  async putSeed(p: SeedProgress) {
+    const ins = insertSql('seed_progress', p, SEED_COLS, 'REPLACE');
+    await this.db.update(ins.sql, ins.params);
+  }
+  async claimSeed(projectId: string, owner: string, nowMs: number, ttlMs: number) {
+    // GREATEST(…, lease_until_ms + 1) so a renewal always changes the row (affected = matched).
+    const a = await this.db.update(
+      `UPDATE seed_progress SET lease_owner = ?, lease_until_ms = GREATEST(?, lease_until_ms + 1)
+       WHERE project_id = ? AND (lease_owner = ? OR lease_owner IS NULL OR lease_until_ms <= ?)`,
+      [owner, nowMs + ttlMs, projectId, owner, nowMs],
+    );
+    return a === 1;
+  }
+  async seedItems(jobId: string) {
+    const r = await this.db.query(`SELECT * FROM seed_item WHERE job_id = ?`, [jobId]);
+    return r.map((x) => fromRow<SeedItem>(x, SEED_ITEM_COLS));
+  }
+  async putSeedItem(it: SeedItem) {
+    const ins = insertSql('seed_item', it, SEED_ITEM_COLS, 'REPLACE');
+    await this.db.update(ins.sql, ins.params);
+  }
+  async listConfigs() {
+    const r = await this.db.query(`SELECT * FROM project_config`);
+    return r.map((x) => fromRow<ProjectConfig>(x, CONFIG_COLS));
+  }
+  async forgetArrivals(projectId: string, issueKeys: readonly string[]) {
+    let removed = 0;
+    let oldest: number | null = null;
+    for (const part of chunks(issueKeys, 100)) {
+      const r = await this.db.query<{ m: unknown }>(`SELECT MIN(created_ms) AS m FROM request_seen WHERE project_id = ? AND issue_key IN (${qs(part.length)})`, [projectId, ...part]);
+      const m = nn(r[0]?.m);
+      if (m !== null) oldest = oldest === null ? m : Math.min(oldest, m);
+      removed += await this.db.update(`DELETE FROM request_seen WHERE project_id = ? AND issue_key IN (${qs(part.length)})`, [projectId, ...part]);
+    }
+    if (removed && oldest !== null) await this.rebuildBuckets(projectId, oldest);
+    return removed;
+  }
+  async prune(bucketsBeforeMs: number, ledgerBeforeMs: number) {
+    const buckets = await this.db.update(`DELETE FROM velocity_bucket WHERE minute_ms < ?`, [bucketsBeforeMs]);
+    const ledger = await this.db.update(`DELETE FROM request_seen WHERE created_ms < ?`, [ledgerBeforeMs]);
+    return { buckets, ledger };
   }
 }

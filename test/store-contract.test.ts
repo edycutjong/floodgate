@@ -135,4 +135,45 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     await store.audit({ atMs: 1, actor: 'acc-1', action: 'APPROVE_FOLD', stormId: 's-p', detail: '12 requests' });
     expect((await store.auditFor('s-p'))[0]!.action).toBe('APPROVE_FOLD');
   });
+
+  it('seed progress round-trips; the seed lease has one holder; seed items upsert', async () => {
+    const p = {
+      projectId: 'p-seed', seedJobId: 'job-1', step: 'PREFLIGHT' as const, failedStep: null, doneCount: 0, total: 0, lastError: null,
+      startedMs: 1000, clockStartMs: null, planJson: null, stateJson: '{}', leaseOwner: null, leaseUntilMs: 0, updatedMs: 1000,
+    };
+    await store.putSeed(p);
+    expect(await store.getSeed('p-seed')).toEqual(p);
+    expect(await store.claimSeed('p-seed', 'w1', 2000, 60_000)).toBe(true);
+    expect(await store.claimSeed('p-seed', 'w2', 3000, 60_000)).toBe(false);
+    expect(await store.claimSeed('p-seed', 'w1', 3000, 60_000)).toBe(true);
+    expect(await store.claimSeed('p-seed', 'w2', 70_000, 60_000)).toBe(true);
+    expect(await store.claimSeed('nope', 'w1', 1, 1)).toBe(false);
+    const cur = (await store.getSeed('p-seed'))!;
+    await store.putSeed({ ...cur, step: 'FAILED', failedStep: 'CUSTOMERS', lastError: 'x'.repeat(2000), clockStartMs: 5, planJson: '{"a":1}' });
+    expect((await store.getSeed('p-seed'))!.failedStep).toBe('CUSTOMERS');
+    expect((await store.getSeed('p-seed'))!.clockStartMs).toBe(5);
+    await store.putSeedItem({ jobId: 'job-1', rowId: '7', issueKey: null, state: 'UNKNOWN', atMs: 10 });
+    await store.putSeedItem({ jobId: 'job-1', rowId: '7', issueKey: 'SUP-7', state: 'POSTED', atMs: 20 });
+    await store.putSeedItem({ jobId: 'job-1', rowId: 'probe', issueKey: 'SUP-1', state: 'CREATED', atMs: 5 });
+    const items = (await store.seedItems('job-1')).sort((a, b) => a.atMs - b.atMs);
+    expect(items).toEqual([
+      { jobId: 'job-1', rowId: 'probe', issueKey: 'SUP-1', state: 'CREATED', atMs: 5 },
+      { jobId: 'job-1', rowId: '7', issueKey: 'SUP-7', state: 'POSTED', atMs: 20 },
+    ]);
+  });
+
+  it('forgetArrivals drops demo rows and their velocity; prune drops old buckets and ledger rows', async () => {
+    await store.upsertConfig(defaultConfig('p-prune', 'PR', 1));
+    const base = { projectId: 'p-prune', serviceKey: 'svc', reporterId: 'r', isCustomer: true, orgIds: [], via: 'trigger' as const };
+    await store.recordArrival({ ...base, issueId: 'pr-1', issueKey: 'PR-1', createdMs: 60_000 }, 1);
+    await store.recordArrival({ ...base, issueId: 'pr-2', issueKey: 'PR-2', createdMs: 10 * 86_400_000 }, 1);
+    await store.recordArrival({ ...base, issueId: 'pr-3', issueKey: 'PR-3', createdMs: 10 * 86_400_000 + 1 }, 1);
+    expect(await store.forgetArrivals('p-prune', ['PR-3', 'PR-404'])).toBe(1);
+    expect(await store.velocities('p-prune', 0, 11 * 86_400_000)).toEqual({ svc: 2 });
+    const r = await store.prune(86_400_000, 86_400_000);
+    expect(r.ledger).toBeGreaterThanOrEqual(1);
+    expect(r.buckets).toBeGreaterThanOrEqual(1);
+    expect(await store.velocities('p-prune', 0, 11 * 86_400_000)).toEqual({ svc: 1 });
+    expect((await store.listConfigs()).some((c) => c.projectId === 'p-prune')).toBe(true);
+  });
 });

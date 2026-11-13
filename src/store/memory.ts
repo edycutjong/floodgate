@@ -13,6 +13,8 @@ import {
   type PreviewSnapshot,
   type ProjectConfig,
   type RefusalRow,
+  type SeedItem,
+  type SeedProgress,
   type Storm,
   type Store,
 } from './types';
@@ -31,6 +33,8 @@ export class MemoryStore implements Store {
   variantRows = new Map<string, Record<string, string>>();
   refusalRows = new Map<string, RefusalRow>();
   auditRows: AuditEvent[] = [];
+  seedRows = new Map<string, SeedProgress>();
+  seedItemRows = new Map<string, SeedItem>();
 
   async getConfig(projectId: string) {
     const c = this.configs.get(projectId);
@@ -241,5 +245,57 @@ export class MemoryStore implements Store {
   }
   async auditFor(stormId: string) {
     return this.auditRows.filter((e) => e.stormId === stormId).map(clone);
+  }
+
+  async getSeed(projectId: string) {
+    const r = this.seedRows.get(projectId);
+    return r ? clone(r) : null;
+  }
+  async putSeed(p: SeedProgress) {
+    this.seedRows.set(p.projectId, clone(p));
+  }
+  async claimSeed(projectId: string, owner: string, nowMs: number, ttlMs: number) {
+    const r = this.seedRows.get(projectId);
+    if (!r || (r.leaseOwner !== owner && r.leaseUntilMs > nowMs)) return false;
+    r.leaseOwner = owner;
+    r.leaseUntilMs = Math.max(nowMs + ttlMs, r.leaseUntilMs + 1);
+    return true;
+  }
+  async seedItems(jobId: string) {
+    return [...this.seedItemRows.values()].filter((i) => i.jobId === jobId).map(clone);
+  }
+  async putSeedItem(it: SeedItem) {
+    this.seedItemRows.set(`${it.jobId}|${it.rowId}`, clone(it));
+  }
+  async listConfigs() {
+    return [...this.configs.values()].map(clone);
+  }
+  async forgetArrivals(projectId: string, issueKeys: readonly string[]) {
+    const keys = new Set(issueKeys);
+    let n = 0;
+    let oldest = Infinity;
+    for (const [id, a] of [...this.seen.entries()])
+      if (a.projectId === projectId && keys.has(a.issueKey)) {
+        this.seen.delete(id);
+        oldest = Math.min(oldest, a.createdMs);
+        n++;
+      }
+    if (n) await this.rebuildBuckets(projectId, oldest);
+    return n;
+  }
+  async prune(bucketsBeforeMs: number, ledgerBeforeMs: number) {
+    let buckets = 0;
+    let ledger = 0;
+    for (const k of [...this.buckets.keys()])
+      if (Number(k.split('|')[2]) < bucketsBeforeMs) {
+        this.buckets.delete(k);
+        buckets++;
+      }
+    for (const [id, a] of [...this.seen.entries()])
+      if (a.createdMs < ledgerBeforeMs) {
+        this.seen.delete(id);
+        ledger++;
+      }
+    return { buckets, ledger };
   }
 }

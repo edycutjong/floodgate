@@ -193,6 +193,40 @@ export interface AuditEvent {
   detail: string;
 }
 
+export type SeedStep = 'PREFLIGHT' | 'ORGS' | 'CUSTOMERS' | 'PROBE' | 'PHASE1' | 'GAP' | 'PHASE2' | 'DONE' | 'FAILED' | 'REMOVING' | 'REMOVED';
+export const SEED_RUNNING: readonly SeedStep[] = ['PREFLIGHT', 'ORGS', 'CUSTOMERS', 'PROBE', 'PHASE1', 'GAP', 'PHASE2', 'REMOVING'];
+
+/** In-app seeder resume point: one row per project. `plan`/`state` are JSON so a resumed run recomputes nothing. */
+export interface SeedProgress {
+  projectId: string;
+  seedJobId: string;
+  step: SeedStep;
+  /** Step to resume at after FAILED (Retry). */
+  failedStep: SeedStep | null;
+  doneCount: number;
+  total: number;
+  lastError: string | null;
+  startedMs: number;
+  /** Arrival clock: row offsets are seconds after this. Set once (after the identity probe), kept on resume. */
+  clockStartMs: number | null;
+  /** The plan as JSON (`SeedPlan`), null until preflight ran. */
+  planJson: string | null;
+  /** Ids learned on the way (`SeedState`) as JSON. */
+  stateJson: string;
+  leaseOwner: string | null;
+  leaseUntilMs: number;
+  updatedMs: number;
+}
+
+export type SeedItemState = 'UNKNOWN' | 'CREATED' | 'POSTED';
+export interface SeedItem {
+  jobId: string;
+  rowId: string;
+  issueKey: string | null;
+  state: SeedItemState;
+  atMs: number;
+}
+
 export interface Store {
   getConfig(projectId: string): Promise<ProjectConfig | null>;
   upsertConfig(c: ProjectConfig): Promise<void>;
@@ -253,4 +287,19 @@ export interface Store {
 
   audit(e: AuditEvent): Promise<void>;
   auditFor(stormId: string): Promise<AuditEvent[]>;
+
+  getSeed(projectId: string): Promise<SeedProgress | null>;
+  /** Insert or replace the project's seed row. */
+  putSeed(p: SeedProgress): Promise<void>;
+  /** Seed lease: one worker per project's seeding. True = this owner holds it until `nowMs + ttlMs`. */
+  claimSeed(projectId: string, owner: string, nowMs: number, ttlMs: number): Promise<boolean>;
+  seedItems(jobId: string): Promise<SeedItem[]>;
+  putSeedItem(it: SeedItem): Promise<void>;
+
+  /** Every watched project (one config row each). */
+  listConfigs(): Promise<ProjectConfig[]>;
+  /** Forget ledger rows (demo removal) and rebuild the buckets they fed. Returns rows removed. */
+  forgetArrivals(projectId: string, issueKeys: readonly string[]): Promise<number>;
+  /** Hourly prune: buckets older than `bucketsBeforeMs`, ledger rows older than `ledgerBeforeMs`. */
+  prune(bucketsBeforeMs: number, ledgerBeforeMs: number): Promise<{ buckets: number; ledger: number }>;
 }

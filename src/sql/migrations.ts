@@ -189,6 +189,38 @@ export const MIGRATIONS: [name: string, ddl: string][] = [
       INDEX ix_storm_at (storm_id, at_ms)
     )`,
   ],
+  [
+    'v015_seed_progress',
+    `CREATE TABLE IF NOT EXISTS seed_progress (
+      project_id VARCHAR(32) PRIMARY KEY,
+      seed_job_id VARCHAR(36) NOT NULL,
+      step VARCHAR(16) NOT NULL,
+      failed_step VARCHAR(16) NULL,
+      done_count INT NOT NULL DEFAULT 0,
+      total INT NOT NULL DEFAULT 0,
+      last_error TEXT NULL,
+      started_ms BIGINT NOT NULL,
+      clock_start_ms BIGINT NULL,
+      plan_json MEDIUMTEXT NULL,
+      state_json MEDIUMTEXT NOT NULL,
+      lease_owner VARCHAR(64) NULL,
+      lease_until_ms BIGINT NOT NULL DEFAULT 0,
+      updated_ms BIGINT NOT NULL
+    )`,
+  ],
+  [
+    'v016_seed_item',
+    `CREATE TABLE IF NOT EXISTS seed_item (
+      job_id VARCHAR(36) NOT NULL,
+      row_id VARCHAR(16) NOT NULL,
+      issue_key VARCHAR(32) NULL,
+      state VARCHAR(8) NOT NULL,
+      at_ms BIGINT NOT NULL,
+      PRIMARY KEY (job_id, row_id)
+    )`,
+  ],
+  ['v017_velocity_bucket_minute', `CREATE INDEX ix_minute ON velocity_bucket (minute_ms)`],
+  ['v018_request_seen_created', `CREATE INDEX ix_created ON request_seen (created_ms)`],
 ];
 
 let applied = false;
