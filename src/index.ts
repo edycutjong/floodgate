@@ -223,7 +223,11 @@ interface ActionPayload {
 async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   const projectKey = payload.projectKey ?? payload.context?.jira?.projectKey;
   if (!projectKey || !/^[A-Z][A-Z0-9_]*$/.test(projectKey)) return 'Which service project? Give me its key, for example SUP.';
-  await requirePermission(projectKey, 'BROWSE_PROJECTS');
+  try {
+    await requirePermission(projectKey, 'BROWSE_PROJECTS');
+  } catch {
+    return `You need permission to browse ${projectKey} to use Floodgate there.`;
+  }
   await ensureSchema();
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;

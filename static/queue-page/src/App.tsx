@@ -1,5 +1,5 @@
 import { invoke } from '@forge/bridge';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { compareKeys, foldAt, gateRefused, keySetHash } from './fold';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
@@ -318,6 +318,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   const [reply, setReply] = useState('');
   const [variants, setVariants] = useState<Record<string, string>>({});
   const [sugg, setSugg] = useState<Suggestion[]>([]);
+  const proposalSeen = useRef<string | null>(null); // which proposal the local variants and exclusions came from
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -332,9 +333,13 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
         setS((cur) => (cur >= x.sFoldFloor ? cur : x.sFold));
         // A Rovo proposal pre-fills the reply and the per-row suggestions; it excludes only what the lead accepted. The
         // lead's own exclusions survive a reload (a ticked request type); keys outside the new fold are dropped below.
-        setExcluded((cur) => new Set([...cur, ...(x.proposal?.suggestions ?? []).filter((q) => q.state === 'ACCEPTED').map((q) => q.issueKey)]));
+        // A different (newer or gone) proposal starts clean: nothing from the old one carries over.
+        const same = proposalSeen.current === (x.proposal?.jobId ?? null);
+        const accepted = (x.proposal?.suggestions ?? []).filter((q) => q.state === 'ACCEPTED').map((q) => q.issueKey);
+        setExcluded((cur) => new Set([...(same ? cur : []), ...accepted]));
         setSugg(x.proposal?.suggestions ?? []);
-        setVariants((cur) => ({ ...(x.proposal?.variants ?? {}), ...cur }));
+        setVariants((cur) => ({ ...(x.proposal?.variants ?? {}), ...(same ? cur : {}) }));
+        proposalSeen.current = x.proposal?.jobId ?? null;
         setReply((cur) => cur || x.proposal?.reply || '');
       })
       .catch((e: unknown) => !stale && setErr(errText(e)));
