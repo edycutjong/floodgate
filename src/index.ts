@@ -119,13 +119,13 @@ resolver.define('getOnboarding', async ({ context }) => {
   await ensureSchema();
   return app.onboarding(deps(), viewerOf(context));
 });
-resolver.define('createLinkType', async ({ context }) => app.createLinkTypeFor(deps(), viewerOf(context), (n, i, o) => asUser().createLinkType(n, i, o)));
-resolver.define('seedDemoStorm', async ({ payload, context }) => app.seedDemo(deps(), viewerOf(context), (payload ?? {}) as P));
-resolver.define('getSeed', async ({ context }) => app.seedStatus(deps(), viewerOf(context)));
-resolver.define('retrySeed', async ({ context }) => app.seedRetry(deps(), viewerOf(context)));
-resolver.define('removeDemoData', async ({ context }) => app.removeDemo(deps(), viewerOf(context)));
-resolver.define('getSettings', async ({ context }) => app.getSettings(deps(), viewerOf(context)));
-resolver.define('saveSettings', async ({ payload, context }) => app.saveSettings(deps(), viewerOf(context), (payload ?? {}) as P));
+define('createLinkType', async ({ context }) => app.createLinkTypeFor(deps(), viewerOf(context), (n, i, o) => asUser().createLinkType(n, i, o)));
+define('seedDemoStorm', async ({ payload, context }) => app.seedDemo(deps(), viewerOf(context), (payload ?? {}) as P));
+define('getSeed', async ({ context }) => app.seedStatus(deps(), viewerOf(context)));
+define('retrySeed', async ({ context }) => app.seedRetry(deps(), viewerOf(context)));
+define('removeDemoData', async ({ context }) => app.removeDemo(deps(), viewerOf(context)));
+define('getSettings', async ({ context }) => app.getSettings(deps(), viewerOf(context)));
+define('saveSettings', async ({ payload, context }) => app.saveSettings(deps(), viewerOf(context), (payload ?? {}) as P));
 
 resolver.define('runSpike', async ({ payload, context }) => {
   if (!diagnosticsOn()) throw new Error('Diagnostics are off on this install');
@@ -266,7 +266,8 @@ async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
 export async function getStormAction(payload: ActionPayload): Promise<string> {
   const viewer = await actionViewer(payload);
   if (typeof viewer === 'string') return viewer;
-  const st = await app.getState({ ...deps(), pushSeed: async () => {} }, viewer);
+  // The real seed queue: getState may claim the reconcile slot, and a claim without its event would stall it.
+  const st = await app.getState(deps(), viewer);
   const lines = st.gauges.map((g) => `request type ${g.serviceKey}: ${g.count} in the last ${st.windowMin} min (storm at ${g.threshold})`);
   for (const a of st.active)
     lines.push(`storm ${a.storm.stormId} on request type ${a.storm.serviceKey}: ${a.storm.phase.toLowerCase()}, ${a.storm.activity.toLowerCase()}, peak ${a.storm.peakV} vs threshold ${a.storm.threshold}`);

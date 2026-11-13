@@ -94,8 +94,9 @@ export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
       if (ownOrgIds.has(id)) return;
       const name = o.orgNames?.[i];
       if (name && !ownOrgNames.has(name.toLowerCase()) && containsWord(body, name)) found.add(name);
-      // A bare id only: the digits inside a request key (SUP-597) or an error code (AUTH-502) are not an org id.
-      if (id.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}-])${escape(id)}(?![\\p{L}\\p{N}])`, 'u').test(body)) found.add(id);
+      // The digits inside a request key (SUP-597) or an error code (AUTH-502) are not an org id: an uppercase KEY- /
+      // CODE- prefix is excluded. Any other prefix still counts ("org-597", "organization 597").
+      if (id.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}])(?<![A-Z][A-Z0-9_]*-)${escape(id)}(?![\\p{L}\\p{N}])`, 'u').test(body)) found.add(id);
     });
   }
   return [...found];

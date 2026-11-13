@@ -57,6 +57,7 @@ describe('boundary hardening (a2a r03)', () => {
     };
     expect(foreignTokens('Your request SUP-597 is linked; the AUTH-502 sign-in error is being fixed.', ctx)).toEqual([]);
     expect(foreignTokens('Organization 502 is affected too.', ctx)).toEqual(['502']);
+    expect(foreignTokens('Updates go through org-597 and organization-502.', ctx).sort()).toEqual(['502', '597']);
   });
 });
 
