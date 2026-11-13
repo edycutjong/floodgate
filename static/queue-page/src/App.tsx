@@ -81,6 +81,7 @@ interface Suggestion {
 /** A fold proposal stored by the Rovo agent. It holds no claims and has no approver until the lead approves. */
 interface Proposal {
   jobId: string;
+  atMs: number | null;
   reply: string;
   variants: Record<string, string>;
   suggestions: Suggestion[];
@@ -415,11 +416,17 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
       </h2>
       {p.proposal && (
         <p className="proposal" role="status">
-          <strong>Rovo proposed this fold.</strong> It drafted the reply below and flagged {view.visibleSugg.length} request{view.visibleSugg.length === 1 ? '' : 's'} in this fold to take out. It can only remove requests,
+          <strong>Rovo proposed this fold{p.proposal.atMs ? ` at ${new Date(p.proposal.atMs).toISOString().slice(11, 16)} UTC` : ''}.</strong> It drafted the reply below and flagged {view.visibleSugg.length} request{view.visibleSugg.length === 1 ? '' : 's'} in this fold to take out. It can only remove requests,
           never add one, and nothing is linked or sent until you press Approve.
         </p>
       )}
       {p.truncated && <p className="fg-alert">More than 500 requests in the window: the oldest are not shown.</p>}
+      {view.fold.length === 0 && p.rows.some((r) => r.code === 'NOT_CUSTOMER') && (
+        <p className="fg-alert" role="status">
+          Requests raised by Jira users (agents, admins) are never folded, only customers&apos; requests are. To try Floodgate, use
+          &ldquo;Seed a demo storm&rdquo; in the first-run checklist (labelled demo data), or raise requests from the customer portal as a customer.
+        </p>
+      )}
       {others.length > 0 && (
         <p className="sigma">
           Possibly this incident, filed under{' '}

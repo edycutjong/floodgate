@@ -144,6 +144,7 @@ describe('propose-fold stores a proposal and nothing else', () => {
     expect(out).toMatch(/malformed request key/);
     const p = (await proposalFor(h.store, s.stormId))!;
     expect(p.suggestions.map((x) => [x.issueKey, x.state, x.reason])).toEqual([['SUP-613', 'PENDING', 'asks about billing, not sign-in']]);
+    expect(p.atMs).toBe(h.clock.now); // the review screen dates the proposal
   });
 
   it('D5: a reply naming a customer, an organization or a request key is rejected whole, nothing stored', async () => {

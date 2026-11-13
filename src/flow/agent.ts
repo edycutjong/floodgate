@@ -272,9 +272,18 @@ export async function proposeFold(deps: AgentDeps, cfg: ProjectConfig, input: Pr
 // ------------------------------------------------------------------ what the review screen shows
 export interface ProposalView {
   jobId: string;
+  /** When Rovo stored it (from the job id, which starts with the base-36 time), so the page can date it. */
+  atMs: number | null;
   reply: string;
   variants: Record<string, string>;
   suggestions: Suggestion[];
+}
+
+/** Inverse of the `rovo-<time36>-<hash>` job id built in proposeFold. */
+export function proposalTime(jobId: string): number | null {
+  const m = /^rovo-([0-9a-z]{10})-/.exec(jobId);
+  const t = m ? parseInt(m[1]!, 36) : NaN;
+  return Number.isFinite(t) ? t : null;
 }
 
 /** The newest live Rovo proposal for a storm, for the review screen. */
@@ -282,5 +291,5 @@ export async function proposalFor(store: Store, stormId: string): Promise<Propos
   const jobs = (await store.jobsForStorm(stormId)).filter((j) => j.kind === 'FOLD' && j.status === 'PROPOSED' && j.proposedBy === 'rovo');
   const j = jobs.sort((a, b) => (a.jobId < b.jobId ? -1 : 1))[jobs.length - 1];
   if (!j) return null;
-  return { jobId: j.jobId, reply: j.replyCanonical, variants: await store.variants(j.jobId), suggestions: await store.suggestions(j.jobId) };
+  return { jobId: j.jobId, atMs: proposalTime(j.jobId), reply: j.replyCanonical, variants: await store.variants(j.jobId), suggestions: await store.suggestions(j.jobId) };
 }
