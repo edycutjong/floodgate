@@ -324,26 +324,32 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
 
   useEffect(() => {
     setP(null);
+    let stale = false; // a slower, older response must not land after a newer one
     call<Preview>('getPreview', { stormId: storm.stormId, serviceSet: sigma })
       .then((x) => {
+        if (stale) return;
         setP(x);
         setS((cur) => (cur >= x.sFoldFloor ? cur : x.sFold));
         // A Rovo proposal pre-fills the reply and the per-row suggestions; it excludes only what the lead accepted. The
         // lead's own exclusions survive a reload (a ticked request type); keys outside the new fold are dropped below.
         setExcluded((cur) => new Set([...cur, ...(x.proposal?.suggestions ?? []).filter((q) => q.state === 'ACCEPTED').map((q) => q.issueKey)]));
         setSugg(x.proposal?.suggestions ?? []);
-        setVariants(x.proposal?.variants ?? {});
+        setVariants((cur) => ({ ...(x.proposal?.variants ?? {}), ...cur }));
         setReply((cur) => cur || x.proposal?.reply || '');
       })
-      .catch((e: unknown) => setErr(errText(e)));
+      .catch((e: unknown) => !stale && setErr(errText(e)));
+    return () => {
+      stale = true;
+    };
   }, [storm.stormId, sigma]);
 
   const decide = async (issueKey: string, accept: boolean) => {
     if (!p?.proposal) return;
     try {
       await call('decideSuggestion', { jobId: p.proposal.jobId, issueKey, accept });
-      setSugg(sugg.map((q) => (q.issueKey === issueKey ? { ...q, state: accept ? 'ACCEPTED' : 'KEPT' } : q)));
-      setExcluded(accept ? new Set([...excluded, issueKey]) : new Set([...excluded].filter((k) => k !== issueKey)));
+      // Functional updaters: two quick clicks must both land (the closure's state is from before the first await).
+      setSugg((cur) => cur.map((q) => (q.issueKey === issueKey ? { ...q, state: accept ? 'ACCEPTED' : 'KEPT' } : q)));
+      setExcluded((cur) => (accept ? new Set([...cur, issueKey]) : new Set([...cur].filter((k) => k !== issueKey))));
     } catch (e) {
       setErr(errText(e));
     }

@@ -249,6 +249,21 @@ describe('QA r1 regressions', () => {
     expect((await h.store.suggestions(done.jobId)).map((x) => x.state)).toEqual(['PENDING', 'PENDING']);
   });
 
+  it('a second approve of an already-approved proposal throws and changes neither its variants nor its refusals', async () => {
+    const { h, deps, viewer, act, s } = await reviewed();
+    await act('propose-fold', { stormId: s.stormId, replyText: reply, replyVariantsJson: JSON.stringify({ acme: 'Your freight desk is affected; we are on it.' }) });
+    const p = await app.getPreview(deps, viewer(), { stormId: s.stormId });
+    const { foldFromSnapshot } = await import('../src/flow/preview');
+    const { keySetHash } = await import('../src/core/plan');
+    const keys = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
+    const first = { previewId: p.previewId, sFold: p.sFold, keySetHash: keySetHash(keys), replyCanonical: reply, variants: { acme: 'Your freight desk is affected; we are on it.' }, proposalJobId: p.proposal!.jobId };
+    await app.approve(deps, viewer(), first);
+    const rest = keys.filter((k) => k !== 'SUP-600');
+    await expect(app.approve(deps, viewer(), { ...first, keySetHash: keySetHash(rest), excludedKeys: ['SUP-600'], variants: { acme: 'Changed text.' } })).rejects.toThrow();
+    expect(await h.store.variants(p.proposal!.jobId)).toEqual({ acme: 'Your freight desk is affected; we are on it.' });
+    expect(await h.store.refusal('SUP-600')).toBeNull();
+  });
+
   it('a proposalJobId that is not a fold job is refused, and the job is left untouched', async () => {
     const { h, deps, viewer, s, preview } = await reviewed();
     const { job } = await import('./support/builders');

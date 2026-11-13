@@ -416,9 +416,11 @@ export class SqlStore implements Store {
 
   /** REPLACES the job's variants: a variant the lead removed must not survive Approve. */
   async saveVariants(jobId: string, v: Record<string, string>) {
-    await this.db.update(`DELETE FROM reply_variant WHERE job_id = ?`, [jobId]);
+    // Upsert the new set first, then delete only what is not in it: a reader never sees an empty gap.
     for (const [org, body] of Object.entries(v))
       await this.db.update(`INSERT INTO reply_variant (job_id, org_id, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)`, [jobId, org, body]);
+    const orgs = Object.keys(v);
+    await this.db.update(`DELETE FROM reply_variant WHERE job_id = ?${orgs.length ? ` AND org_id NOT IN (${orgs.map(() => '?').join(', ')})` : ''}`, [jobId, ...orgs]);
   }
   async variants(jobId: string) {
     const r = await this.db.query<{ org_id: unknown; body: unknown }>(`SELECT org_id, body FROM reply_variant WHERE job_id = ?`, [jobId]);

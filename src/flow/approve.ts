@@ -107,7 +107,9 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   // on every later preview and could never be folded.
   try {
     if (proposal && jobId === proposal.jobId) {
-      await store.updateJob(jobId, { fingerprint: fp, replyCanonical: reply, nTotal: won.length, previewId: snap.previewId }, ['PROPOSED']);
+      // Guarded: a second approver of the same proposal loses here, before it writes items, variants or refusals.
+      if (!(await store.updateJob(jobId, { fingerprint: fp, replyCanonical: reply, nTotal: won.length, previewId: snap.previewId }, ['PROPOSED'])))
+        throw new ApproveError('This proposal was already decided');
     } else {
       const j: Job = {
         jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
@@ -128,6 +130,8 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
     }));
     await store.insertItems(items);
     if ((await store.items(jobId)).length !== won.length) throw new ApproveError('Fold items were not all recorded: approve again');
+    // Re-read right before the variant write: once a rival's APPROVED lands, the executor may already be reading them.
+    if ((await store.getJob(jobId))?.status !== 'PROPOSED') throw new ApproveError('This proposal was already decided');
     await store.saveVariants(jobId, variants);
     if (excluded.length)
       await store.saveRefusals(excluded.map((k) => ({ stormId: storm.stormId, issueKey: k, code: 'EXCLUDED' as const, detail: `Excluded by ${input.accountId}`, score: rowBy.get(k)?.score ?? null })));

@@ -86,8 +86,10 @@ export async function draftReplyFacts(deps: AgentDeps, projectId: string, stormI
   const canned = proposals.find((j) => j.replyCanonical)?.replyCanonical;
   return [
     `Storm ${storm.stormId}: request type ${storm.serviceKey}, started ${new Date(storm.t0Ms).toISOString().slice(11, 16)} UTC, ${rows.length} requests would be folded at the current threshold.`,
+    BEGIN,
     `Symptom terms: ${top.length ? top.map((t) => clean(t, 30)).join(', ') : 'none recorded'}.`,
     `Organizations affected: ${orgs.size}${orgs.size ? ` (${[...orgs.entries()].map(([id, o]) => `${o.name} [org id ${clean(id, 40)}] ${o.n} request${o.n === 1 ? '' : 's'}`).join('; ')})` : ''}.`,
+    END,
     canned ? `Current proposed reply: ${quote(canned)}` : 'No reply drafted yet.',
     'Draft one canonical reply that names no customer, organization or request key, and optionally one variant per organization id. Then call propose-fold. A person approves on the queue page; nothing is sent from chat.',
   ].join('\n');
@@ -197,10 +199,10 @@ export async function proposeFold(deps: AgentDeps, cfg: ProjectConfig, input: Pr
   if (vj !== undefined) {
     if (typeof vj !== 'object' || vj === null || Array.isArray(vj)) return 'replyVariantsJson must be an object of org id to reply text.';
     const orgNames = new Map<string, string>();
-    for (const r of snap.rows) r.orgIds.forEach((id, i) => orgNames.set(id, r.orgNames?.[i] ?? ''));
+    for (const r of snap.rows) r.orgIds.forEach((id, i) => { if (!orgNames.get(id)) orgNames.set(id, r.orgNames?.[i] ?? ''); });
     for (const [org, body] of Object.entries(vj as Record<string, unknown>)) {
       if (!orgNames.has(org)) {
-        notes.push(`Ignored a variant for unknown organization id ${org}.`);
+        notes.push(`Ignored a variant for unknown organization id ${clean(org, 40)}.`);
         continue;
       }
       if (typeof body !== 'string' || !body.trim() || body.length > MAX_REPLY) {

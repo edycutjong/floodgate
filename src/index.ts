@@ -228,7 +228,8 @@ async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;
   const accountId = await asUser().myAccountId().catch(() => '');
-  return { accountId: accountId || 'unknown-user', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
+  if (!accountId) return 'I could not tell which Jira user is asking, so I will not act. Try again in a moment.';
+  return { accountId, projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
 }
 
 /** get-storm (GET): every live storm in a project, with its id, plus per-service velocity. Reads only. */
