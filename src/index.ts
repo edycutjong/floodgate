@@ -30,6 +30,7 @@ function deps(): AppDeps {
     now: Date.now,
     pushFold: async (ev: JobEvent, delaySec: number) => void (await fold.push({ body: { kind: 'fold', jobId: ev.jobId }, ...(delaySec > 0 ? { delayInSeconds: Math.min(900, Math.ceil(delaySec)) } : {}) })),
     pushSeed: async (ev: SeedEvent, delaySec: number) => void (await seed.push({ body: ev, ...(delaySec > 0 ? { delayInSeconds: Math.min(900, Math.ceil(delaySec)) } : {}) })),
+    jsm: asApp(),
   };
 }
 
@@ -90,6 +91,15 @@ resolver.define('resolveIncident', async ({ payload, context }) => app.resolve(d
 resolver.define('dismiss', async ({ payload, context }) => app.dismiss(deps(), viewerOf(context), payload as P));
 resolver.define('getReport', async ({ payload, context }) => app.report(deps(), viewerOf(context), (payload ?? {}) as P));
 resolver.define('explainRefusal', async ({ payload, context }) => app.explainRefusal(deps(), viewerOf(context), payload as P));
+resolver.define('getOnboarding', async ({ context }) => {
+  await ensureSchema();
+  return app.onboarding(deps(), viewerOf(context));
+});
+resolver.define('createLinkType', async ({ context }) => app.createLinkTypeFor(deps(), viewerOf(context), (n, i, o) => asApp().createLinkType(n, i, o)));
+resolver.define('seedDemoStorm', async ({ payload, context }) => app.seedDemo(deps(), viewerOf(context), (payload ?? {}) as P));
+resolver.define('getSeed', async ({ context }) => app.seedStatus(deps(), viewerOf(context)));
+resolver.define('retrySeed', async ({ context }) => app.seedRetry(deps(), viewerOf(context)));
+resolver.define('removeDemoData', async ({ context }) => app.removeDemo(deps(), viewerOf(context)));
 resolver.define('getSettings', async ({ context }) => app.getSettings(deps(), viewerOf(context)));
 resolver.define('saveSettings', async ({ payload, context }) => app.saveSettings(deps(), viewerOf(context), (payload ?? {}) as P));
 
@@ -177,7 +187,7 @@ export const executor = executorResolver.getDefinitions();
 
 const seederResolver = new Resolver();
 seederResolver.define('seed-job', async ({ payload }) => {
-  const body = payload as { kind?: string; projectId?: string };
+  const body = payload as { kind?: string; projectId?: string; seedJobId?: string };
   if (body.kind === 'migrate') {
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
@@ -194,7 +204,11 @@ seederResolver.define('seed-job', async ({ payload }) => {
     const r = await app.reconcile(deps(), body.projectId);
     console.info(`reconcile ${body.projectId}: ${r.seen} seen, ${r.recorded} new`);
   }
-  // next: demo seeding and demo removal (the judge path).
+  if ((body.kind === 'seed' || body.kind === 'unseed') && typeof body.projectId === 'string' && typeof body.seedJobId === 'string') {
+    await ensureSchema();
+    const r = await app.seedWork(deps(), { kind: body.kind, projectId: body.projectId, seedJobId: body.seedJobId });
+    console.info(`seed ${body.kind} ${body.projectId}: ${r.outcome} at ${r.step ?? '-'}`);
+  }
 });
 export const seeder = seederResolver.getDefinitions();
 
@@ -228,6 +242,9 @@ export async function janitor(): Promise<void> {
   const revived = await app.janitor(deps());
   if (revived.length) console.info(`janitor revived ${revived.length} job(s)`);
 }
+/** Hourly: storms that went quiet → SUBSIDED; prune old velocity buckets and ledger rows. */
 export async function hourly(): Promise<void> {
-  /* next: prune velocity buckets past baseline_days + 1 */
+  await ensureSchema();
+  const r = await app.hourly(deps());
+  console.info(`hourly: ${r.evaluated} storm(s) re-evaluated, pruned ${r.buckets} bucket(s) and ${r.ledger} ledger row(s)`);
 }

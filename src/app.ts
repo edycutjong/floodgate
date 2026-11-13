@@ -13,17 +13,20 @@ import { approveFold, cancelRemaining, pauseJob, resumeJob, retryFailed, type Ap
 import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from './flow/cascade';
 import { getHistory, getReport } from './flow/report';
 import { threshold } from './core/storm';
+import { runSeed, retrySeed, seedView, startRemoval, startSeed, type SeedEvent as SeederEvent, type SeedPort } from './flow/seeder';
+import { createLinkType, runOnboardingChecks } from './flow/onboarding';
 import { defaultConfig, TERMINAL_JOB, type Job, type ProjectConfig, type Store, type Storm } from './store/types';
 
 export const AGENT_PERMS = ['LINK_ISSUES', 'ADD_COMMENTS', 'TRANSITION_ISSUES'] as const;
-export type Permission = 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS' | (typeof AGENT_PERMS)[number];
+/** `ADMINISTER` is Jira's global admin permission (creating a link type changes the whole site). */
+export type Permission = 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS' | 'ADMINISTER' | (typeof AGENT_PERMS)[number];
 export const RECONCILE_EVERY_MS = 15_000;
 export const RECONCILE_HOLD_MS = 60_000;
 export const RECONCILE_LOOKBACK_MS = 20 * 60_000;
 /** A RUNNING job whose heartbeat is older than this is revived by the janitor (the lease decides who writes). */
 export const STALE_JOB_MS = 2 * 60_000;
 
-export type SeedEvent = { kind: 'migrate' } | { kind: 'reconcile'; projectId: string };
+export type SeedEvent = { kind: 'migrate' } | { kind: 'reconcile'; projectId: string } | SeederEvent;
 
 export interface AppDeps {
   store: Store;
@@ -32,6 +35,10 @@ export interface AppDeps {
   now: () => number;
   pushFold: (ev: JobEvent, delaySec: number) => Promise<void>;
   pushSeed: (ev: SeedEvent, delaySec: number) => Promise<void>;
+  /** JSM administration as the app (seeder, onboarding). */
+  jsm?: SeedPort;
+  /** Wall-clock waits inside the seeder (Forge: setTimeout; tests: advance the fake clock). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface Viewer {
@@ -188,6 +195,7 @@ export async function getState(deps: AppDeps, v: Viewer) {
     canAct: AGENT_PERMS.every((k) => can[k]),
     lastReconcileAt: cfg.lastReconcileAt,
     reconciling,
+    seed: await seedView(deps.store, v.projectId),
     at: now,
   };
 }
@@ -349,4 +357,80 @@ export async function janitor(deps: AppDeps): Promise<string[]> {
     }
   }
   return revived;
+}
+
+// ------------------------------------------------------------------ S0: onboarding + the in-app demo seeder
+
+function seedDeps(deps: AppDeps) {
+  if (!deps.jsm) throw new Error('JSM port missing');
+  return {
+    store: deps.store,
+    jira: deps.jira,
+    jsm: deps.jsm,
+    now: deps.now,
+    sleep: deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))),
+    push: (ev: SeederEvent, d: number) => deps.pushSeed(ev, d),
+  };
+}
+
+export async function onboarding(deps: AppDeps, v: Viewer) {
+  await require(v, ['BROWSE_PROJECTS']);
+  const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
+  const got = await v.permissions([...AGENT_PERMS, 'ADMINISTER_PROJECTS', 'ADMINISTER']);
+  const missing = AGENT_PERMS.filter((k) => !got[k]);
+  const r = await runOnboardingChecks({ store: deps.store, jira: deps.jira, jsm: deps.jsm!, now: deps.now }, cfg, { agentOk: missing.length === 0, missing });
+  return { ...r, canAdminProject: Boolean(got.ADMINISTER_PROJECTS), canAdminJira: Boolean(got.ADMINISTER), seed: await seedView(deps.store, v.projectId) };
+}
+
+export async function createLinkTypeFor(deps: AppDeps, v: Viewer, create: (name: string, inward: string, outward: string) => Promise<void>) {
+  await require(v, ['ADMINISTER']);
+  const r = await createLinkType(deps.jsm!, create);
+  await deps.store.audit({ stormId: null, atMs: deps.now(), actor: v.accountId, action: 'LINK_TYPE', detail: r });
+  return { result: r };
+}
+
+/** Seeding and removal change customer-facing data in the project: project admins only. */
+export async function seedDemo(deps: AppDeps, v: Viewer, input: { compression?: unknown; portalEmail?: unknown }) {
+  await require(v, ['ADMINISTER_PROJECTS']);
+  await configFor(deps.store, v.projectId, v.projectKey, deps.now()); // watched from here on: seeded requests count
+  const p = await startSeed(seedDeps(deps), { projectId: v.projectId, projectKey: v.projectKey, accountId: v.accountId }, input ?? {});
+  await deps.store.audit({ stormId: null, atMs: deps.now(), actor: v.accountId, action: 'DEMO_SEED', detail: `seed ${p.seedJobId}` });
+  return seedView(deps.store, v.projectId);
+}
+export async function seedStatus(deps: AppDeps, v: Viewer) {
+  await require(v, ['BROWSE_PROJECTS']);
+  return seedView(deps.store, v.projectId);
+}
+export async function seedRetry(deps: AppDeps, v: Viewer) {
+  await require(v, ['ADMINISTER_PROJECTS']);
+  await retrySeed(seedDeps(deps), v.projectId);
+  return seedView(deps.store, v.projectId);
+}
+export async function removeDemo(deps: AppDeps, v: Viewer) {
+  await require(v, ['ADMINISTER_PROJECTS']);
+  await startRemoval(seedDeps(deps), v.projectId, v.accountId);
+  return seedView(deps.store, v.projectId);
+}
+export function seedWork(deps: AppDeps, ev: SeederEvent) {
+  return runSeed(seedDeps(deps), ev);
+}
+
+export const LEDGER_KEEP_DAYS = 30;
+/**
+ * Hourly: mark quiet storms SUBSIDED (activity moves without arrivals), then prune velocity buckets older than
+ * `baseline_days + 1` and ledger rows older than 30 days (never younger than the baseline needs).
+ */
+export async function hourly(deps: AppDeps) {
+  const now = deps.now();
+  const configs = await deps.store.listConfigs();
+  let evaluated = 0;
+  for (const cfg of configs)
+    for (const s of await deps.store.listStorms(cfg.projectId, 50))
+      if (s.activity === 'ACTIVE' && s.phase !== 'DISMISSED' && s.phase !== 'CLOSED') {
+        await evaluateService(deps.store, cfg, s.serviceKey, now, { isDemo: s.isDemo });
+        evaluated++;
+      }
+  const days = Math.max(7, ...configs.map((c) => c.baselineDays));
+  const pruned = await deps.store.prune(now - (days + 1) * 86_400_000, now - Math.max(LEDGER_KEEP_DAYS, days + 1) * 86_400_000);
+  return { evaluated, ...pruned };
 }
