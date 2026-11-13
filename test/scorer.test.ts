@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { centroid, compareKeys, cosine, isCodeToken, similarity, termVector, vectorize } from '../src/core/scorer';
+import { centroid, compareKeys, cosine, isCodeToken, similarity, termVector, vectorize, withoutCodes } from '../src/core/scorer';
+import { DEFAULT_SCORER } from '../src/core/types';
 import { errorCodes, readsAsHowTo, shingles, stem, termTokens, words } from '../src/core/text';
 
 describe('tokenization', () => {
@@ -69,5 +70,20 @@ describe('intent guard', () => {
     expect(readsAsHowTo('How do I reset my password?')).toBe(true);
     expect(readsAsHowTo('Where do I find SAML metadata for our IdP?')).toBe(true);
     expect(readsAsHowTo('SSO login fails with AUTH-502')).toBe(false);
+  });
+});
+
+describe('code-free score (a2a r03)', () => {
+  it('a long shared error code cannot carry the code-free score through the character channel', () => {
+    const code = 'AUTH-123456789012345678901234567890';
+    const x = vectorize({ key: 'SUP-1', summary: `${code} outage`, description: '' });
+    const y = vectorize({ key: 'SUP-2', summary: `${code} refund`, description: '' });
+    expect(similarity(x, y)).toBeGreaterThan(0.3); // the code alone makes them look alike
+    expect(similarity(withoutCodes(x), withoutCodes(y))).toBeLessThan(DEFAULT_SCORER.sTextMin); // so the guard refuses
+  });
+  it('bare HTTP status codes are stripped from the character channel too', () => {
+    const x = withoutCodes(vectorize({ key: 'SUP-1', summary: '502 502 502 sync', description: '' }));
+    const y = withoutCodes(vectorize({ key: 'SUP-2', summary: '502 502 502 invoice', description: '' }));
+    expect(similarity(x, y)).toBeLessThan(DEFAULT_SCORER.sTextMin);
   });
 });

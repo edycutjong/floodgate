@@ -64,6 +64,11 @@ export function termTokens(summary: string, description: string): string[] {
   return out;
 }
 
+/** The text with every error code ("AUTH-502") and bare HTTP status code ("502") removed. */
+export function stripCodes(text: string): string {
+  return text.replace(CODE_RE, ' ').replace(/\b[45]\d\d\b/g, ' ');
+}
+
 /** Character 4-gram shingles of the summary (typo-robust: "cant loggin" vs "can't log in"). */
 export function shingles(summary: string): Map<string, number> {
   const s = ` ${normalize(summary).replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim()} `;

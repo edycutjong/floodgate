@@ -93,11 +93,14 @@ export async function computePreview(
       key,
       service: r.service,
       createdMs: r.createdMs,
-      score: Number.isFinite(score) ? Math.round(score * 1000) / 1000 : 0,
+      // Full precision: the slider, Approve and the browser decide on this number, so it must be the scorer's own.
+      // Rounding is for display only (a stored 0.220 for a raw 0.2196 would fold at a 0.22 threshold the scorer refused).
+      score: Number.isFinite(score) ? score : 0,
       code,
       codeOnly,
-      orgIds: ledger.get(key)?.orgIds ?? i.orgs.map((o) => o.id),
-      orgNames: i.orgs.map((o) => o.name),
+      // Ids and names as ONE tuple from one read (the boundary pairs them by index); the arrival ledger's ids only
+      // when Jira returned no organizations, and then with no names rather than names from another list.
+      ...(i.orgs.length ? { orgIds: i.orgs.map((o) => o.id), orgNames: i.orgs.map((o) => o.name) } : { orgIds: ledger.get(key)?.orgIds ?? [], orgNames: [] }),
       reporterName: i.reporter.displayName,
       matched,
       summary: i.summary,
@@ -131,7 +134,7 @@ export async function computePreview(
     sFoldFloor: cfg.sFoldFloor,
     rows,
     counts: p.counts,
-    keySetHash: keySetHash(p.fold.map((f) => f.key)),
+    keySetHash: keySetHash(foldFromSnapshot(snapshot, cfg.sFold)),
     truncated,
   };
 }

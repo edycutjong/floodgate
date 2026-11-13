@@ -4,7 +4,7 @@
  * The centroid is medoid-seeded (highest summed similarity, ties by key) then averaged over the top half of the set by
  * similarity to the medoid, so the result is identical on every run and independent of input order.
  */
-import { shingles, termTokens } from './text';
+import { shingles, stripCodes, termTokens } from './text';
 import type { Req } from './types';
 
 export type Vec = Map<string, number>;
@@ -13,6 +13,8 @@ export interface Vectors {
   key: string;
   a: Vec;
   b: Vec;
+  /** Character shingles of the summary with every code removed: the B channel of the code-free score. */
+  bText?: Vec;
 }
 
 export function termVector(tokens: string[]): Vec {
@@ -38,7 +40,7 @@ export function cosine(x: Vec, y: Vec): number {
 }
 
 export function vectorize(r: Pick<Req, 'key' | 'summary' | 'description'>): Vectors {
-  return { key: r.key, a: termVector(termTokens(r.summary, r.description)), b: shingles(r.summary) };
+  return { key: r.key, a: termVector(termTokens(r.summary, r.description)), b: shingles(r.summary), bText: shingles(stripCodes(r.summary)) };
 }
 
 /** Error codes ("auth-502") and HTTP status codes ("502") as tokens. */
@@ -46,10 +48,13 @@ export function isCodeToken(t: string): boolean {
   return /^[a-z]+-?\d{2,}$/.test(t) || /^[45]\d\d$/.test(t);
 }
 
-/** The same vectors with every code token (and bigram containing one) removed. */
-export function withoutCodes<T extends Pick<Vectors, 'a' | 'b'>>(v: T): T {
+/**
+ * The same vectors with every code removed from BOTH channels: code tokens (and bigrams containing one) from A, and
+ * the summary's character shingles rebuilt without codes for B. A shared code must not carry the "code-free" score.
+ */
+export function withoutCodes<T extends Pick<Vectors, 'a' | 'b' | 'bText'>>(v: T): T {
   const a = new Map([...v.a].filter(([k]) => !k.split('_').some(isCodeToken)));
-  return { ...v, a };
+  return { ...v, a, b: v.bText ?? v.b };
 }
 
 /** Code tokens the request shares with the centroid. */
@@ -64,6 +69,7 @@ export function similarity(x: Pick<Vectors, 'a' | 'b'>, y: Pick<Vectors, 'a' | '
 export interface Centroid {
   a: Vec;
   b: Vec;
+  bText?: Vec;
   medoidKey: string;
   size: number;
 }
@@ -100,7 +106,7 @@ export function centroid(set: Vectors[]): Centroid | null {
     .map((it) => ({ it, s: it.key === medoid.key ? Infinity : similarity(it, medoid) }))
     .sort((p, q) => q.s - p.s || compareKeys(p.it.key, q.it.key));
   const top = bySim.slice(0, Math.max(1, Math.floor(items.length / 2))).map((x) => x.it);
-  return { a: meanVec(top.map((t) => t.a)), b: meanVec(top.map((t) => t.b)), medoidKey: medoid.key, size: items.length };
+  return { a: meanVec(top.map((t) => t.a)), b: meanVec(top.map((t) => t.b)), bText: meanVec(top.map((t) => t.bText ?? t.b)), medoidKey: medoid.key, size: items.length };
 }
 
 /** Terms shared with the centroid, heaviest first — the "matched terms" chip. */

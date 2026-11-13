@@ -4,7 +4,7 @@
   "sFold": 0.22,
   "sNear": 0.2,
   "sFoldFloor": 0.22,
-  "sTextMin": 0.16
+  "sTextMin": 0.12
  },
  "storm": {
   "windowMs": 900000,
@@ -38,20 +38,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -95,15 +95,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -115,9 +115,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -216,7 +216,7 @@
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
     "maxDecoyTextScore": -1,
-    "marginToSTextMin": 1.16,
+    "marginToSTextMin": 1.12,
     "membersRefusedByGuard": 0
    }
   },
@@ -313,9 +313,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 1,
-    "maxDecoyTextScore": 0.131,
-    "marginToSTextMin": 0.029,
-    "membersRefusedByGuard": 2
+    "maxDecoyTextScore": 0.08,
+    "marginToSTextMin": 0.04,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -336,20 +336,20 @@
    "universe": 192,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 12,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -393,15 +393,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -413,9 +413,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -436,20 +436,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -493,15 +493,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -511,9 +511,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -534,20 +534,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -591,15 +591,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -608,9 +608,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -631,20 +631,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -688,15 +688,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -708,9 +708,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -809,7 +809,7 @@
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
     "maxDecoyTextScore": -1,
-    "marginToSTextMin": 1.16,
+    "marginToSTextMin": 1.12,
     "membersRefusedByGuard": 0
    }
   },
@@ -906,9 +906,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 1,
-    "maxDecoyTextScore": 0.131,
-    "marginToSTextMin": 0.029,
-    "membersRefusedByGuard": 2
+    "maxDecoyTextScore": 0.08,
+    "marginToSTextMin": 0.04,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -929,20 +929,20 @@
    "universe": 192,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 12,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -986,15 +986,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -1006,9 +1006,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -1029,20 +1029,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -1086,15 +1086,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -1104,9 +1104,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -1127,20 +1127,20 @@
    "universe": 187,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 160,
+   "folded": 162,
    "counts": {
-    "FOLD": 160,
+    "FOLD": 162,
     "SERVICE": 2,
     "BEFORE_STORM": 7,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 15,
+    "NOT_SIMILAR": 13,
     "EXCLUDED": 0
    },
-   "recall170": 0.9412,
-   "membersFolded": 160,
+   "recall170": 0.9529,
+   "membersFolded": 162,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -1184,15 +1184,15 @@
      "tn": 35
     },
     "scorerOnly": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 10,
+     "fn": 8,
      "tn": 5
     },
     "combined": {
-     "tp": 160,
+     "tp": 162,
      "fp": 0,
-     "fn": 13,
+     "fn": 11,
      "tn": 40
     }
    },
@@ -1201,9 +1201,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.115,
-    "marginToSTextMin": 0.045,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.072,
+    "marginToSTextMin": 0.048,
+    "membersRefusedByGuard": 0
    }
   }
  ]

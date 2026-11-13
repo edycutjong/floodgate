@@ -45,7 +45,7 @@ export function defaultConfig(projectId: string, projectKey: string, nowMs: numb
     sFold: 0.22,
     sNear: 0.2,
     sFoldFloor: 0.22,
-    sTextMin: 0.16,
+    sTextMin: 0.12,
     linkTypeName: 'Problem/Incident',
     pendingTransition: null,
     doneTransition: null,

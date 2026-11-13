@@ -4,7 +4,7 @@
   "sFold": 0.22,
   "sNear": 0.2,
   "sFoldFloor": 0.22,
-  "sTextMin": 0.16
+  "sTextMin": 0.12
  },
  "storm": {
   "windowMs": 900000,
@@ -115,9 +115,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -216,7 +216,7 @@
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
     "maxDecoyTextScore": -1,
-    "marginToSTextMin": 1.16,
+    "marginToSTextMin": 1.12,
     "membersRefusedByGuard": 0
    }
   },
@@ -238,20 +238,20 @@
    "universe": 183,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 162,
+   "folded": 161,
    "counts": {
-    "FOLD": 162,
+    "FOLD": 161,
     "SERVICE": 2,
     "BEFORE_STORM": 3,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 13,
+    "NOT_SIMILAR": 14,
     "EXCLUDED": 0
    },
-   "recall170": 0.9529,
-   "membersFolded": 162,
+   "recall170": 0.9471,
+   "membersFolded": 161,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -295,15 +295,15 @@
      "tn": 11
     },
     "scorerOnly": {
-     "tp": 162,
+     "tp": 161,
      "fp": 0,
-     "fn": 8,
+     "fn": 9,
      "tn": 5
     },
     "combined": {
-     "tp": 162,
+     "tp": 161,
      "fp": 0,
-     "fn": 11,
+     "fn": 12,
      "tn": 16
     }
    },
@@ -313,9 +313,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.078,
-    "marginToSTextMin": 0.082,
-    "membersRefusedByGuard": 5
+    "maxDecoyTextScore": 0.018,
+    "marginToSTextMin": 0.102,
+    "membersRefusedByGuard": 1
    }
   },
   {
@@ -413,9 +413,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -511,9 +511,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -608,9 +608,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -708,9 +708,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -809,7 +809,7 @@
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
     "maxDecoyTextScore": -1,
-    "marginToSTextMin": 1.16,
+    "marginToSTextMin": 1.12,
     "membersRefusedByGuard": 0
    }
   },
@@ -831,20 +831,20 @@
    "universe": 183,
    "otherServiceDecoysInUniverse": 0,
    "gatePass": 175,
-   "folded": 162,
+   "folded": 161,
    "counts": {
-    "FOLD": 162,
+    "FOLD": 161,
     "SERVICE": 2,
     "BEFORE_STORM": 3,
     "CLOSED": 1,
     "LINKED": 2,
     "OPTED_OUT": 0,
     "NOT_CUSTOMER": 0,
-    "NOT_SIMILAR": 13,
+    "NOT_SIMILAR": 14,
     "EXCLUDED": 0
    },
-   "recall170": 0.9529,
-   "membersFolded": 162,
+   "recall170": 0.9471,
+   "membersFolded": 161,
    "falseFolds": 0,
    "falseFoldKinds": [],
    "trueMembersRefusedBeforeStorm": 0,
@@ -888,15 +888,15 @@
      "tn": 11
     },
     "scorerOnly": {
-     "tp": 162,
+     "tp": 161,
      "fp": 0,
-     "fn": 8,
+     "fn": 9,
      "tn": 5
     },
     "combined": {
-     "tp": 162,
+     "tp": 161,
      "fp": 0,
-     "fn": 11,
+     "fn": 12,
      "tn": 16
     }
    },
@@ -906,9 +906,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.078,
-    "marginToSTextMin": 0.082,
-    "membersRefusedByGuard": 5
+    "maxDecoyTextScore": 0.018,
+    "marginToSTextMin": 0.102,
+    "membersRefusedByGuard": 1
    }
   },
   {
@@ -1006,9 +1006,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -1104,9 +1104,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -1201,9 +1201,9 @@
    },
    "codeOnlyGuard": {
     "decoysAboveSFoldStoppedOnlyByGuard": 0,
-    "maxDecoyTextScore": 0.08,
-    "marginToSTextMin": 0.08,
-    "membersRefusedByGuard": 3
+    "maxDecoyTextScore": 0.026,
+    "marginToSTextMin": 0.094,
+    "membersRefusedByGuard": 2
    }
   }
  ]
