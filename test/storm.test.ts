@@ -52,7 +52,7 @@ describe('detect: T_detect is the crossing arrival created time', () => {
   });
 });
 
-describe('onset rule (complexity §1.1 cases a–g)', () => {
+describe('onset rule (cases a–g)', () => {
   const b = 0.5;
   it('(a) dense arrivals from s to T_detect → t0 = s', () => {
     const s = at(14, 0);
@@ -84,7 +84,9 @@ describe('onset rule (complexity §1.1 cases a–g)', () => {
   it('(e) ramp began before T_detect − 2W → t0 = first qualifying arrival ≥ T_detect − 2W', () => {
     const s = at(13, 0);
     const slow = dense(s, 60, 50_000); // one every 50 s for ~50 min
-    const td = slow[40]!; // 33 min 20 s into the ramp, so T_detect − 2W = s + 3 min 20 s: the ramp began before it
+    // T_detect is set by hand (detect() would cross earlier on this ramp): this isolates the onset clamp, the case a
+    // late-frozen T_detect would hit. slow[40] is 33 min 20 s in, so T_detect − 2W = s + 3 min 20 s.
+    const td = slow[40]!;
     const t0 = onset(slow, td, b, W);
     expect(td - 2 * W).toBeGreaterThan(s);
     expect(t0).toBeGreaterThan(slow[0]!);

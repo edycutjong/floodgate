@@ -42,7 +42,7 @@ export function baseline(
   spanMs = 7 * 24 * 3600_000,
 ): number {
   const from = nowMs - spanMs;
-  const clipped = mergeIntervals(
+  const clipped = coalesceIntervals(
     pastStorms
       .map((s) => ({ startMs: Math.max(s.startMs, from), endMs: Math.min(s.endMs, nowMs) }))
       .filter((s) => s.endMs > s.startMs),
@@ -55,7 +55,7 @@ export function baseline(
   return Math.max(b, cfg.baselineFloor);
 }
 
-function mergeIntervals(xs: Interval[]): Interval[] {
+function coalesceIntervals(xs: Interval[]): Interval[] {
   const s = [...xs].sort((p, q) => p.startMs - q.startMs);
   const out: Interval[] = [];
   for (const x of s) {

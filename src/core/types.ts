@@ -57,7 +57,7 @@ export function demoProfile(c = 10, base: StormConfig = PRODUCTION_STORM): Storm
 }
 
 export interface ScorerConfig {
-  /** Fold iff score >= sFold. Re-frozen at 0.22 in P1a on fixture seed A after the single-token code fix (checked on B). */
+  /** Fold iff score >= sFold. Set to 0.22 on fixture seed A after the single-token code fix (checked on seed B). */
   sFold: number;
   /** Universe entry threshold against the seed centroid. */
   sNear: number;

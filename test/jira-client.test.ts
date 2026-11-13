@@ -87,7 +87,7 @@ describe('JiraClient', () => {
     expect(f.labels).toEqual(['x']);
   });
 
-  it('reads required transition fields (V18)', async () => {
+  it('reads required transition fields', async () => {
     const { t } = fake(() =>
       ok({ transitions: [{ id: '5', name: 'Resolve', to: { statusCategory: { key: 'done' } }, fields: { resolution: { required: true }, comment: { required: false } } }] }),
     );

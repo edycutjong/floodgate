@@ -1,4 +1,4 @@
-/** The decoy-storm suite as an automated test (§0.17): a single false fold fails the build. */
+/** The decoy-storm suite as an automated test: a single false fold fails the build. */
 import { describe, expect, it } from 'vitest';
 import { makeFixture } from '../fixtures/generate';
 import { simulate } from '../scripts/sim-decoy-storm';

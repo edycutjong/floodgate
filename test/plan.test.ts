@@ -74,7 +74,7 @@ describe('preview set algebra', () => {
   });
 });
 
-describe('universe construction (§1.2)', () => {
+describe('universe construction', () => {
   const T = Date.UTC(2026, 11, 2, 14, 0);
   let m = 500;
   const r = (summary: string, patch: Partial<Req> = {}): Req => ({

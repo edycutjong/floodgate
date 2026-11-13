@@ -211,7 +211,7 @@ export class JiraClient {
     return this.call<{ id: string; key: string; name: string; projectTypeKey: string; style?: string }>('GET', p`/rest/api/3/project/${projectIdOrKey}`);
   }
 
-  /** Issue types usable in a project (for the internal parent: an issue type without a request type, V20). */
+  /** Issue types usable in a project (for the internal parent: an issue type without a request type). */
   async listIssueTypes(projectId: string) {
     return this.call<{ id: string; name: string; subtask: boolean }[]>('GET', p`/rest/api/3/issuetype/project?projectId=${projectId}`);
   }
