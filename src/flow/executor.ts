@@ -342,7 +342,13 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
   async function closeParentAndSelectChildren(): Promise<number | null> {
     const s = (await store.getStorm(job!.stormId))!;
     if (!s.parentKey) throw new Blocked('This storm has no parent yet: nothing to close');
-    const p = await readRetry(() => jira.getIssue(s.parentKey!));
+    let p: IssueSnapshot;
+    try {
+      p = await readRetry(() => jira.getIssue(s.parentKey!));
+    } catch (e) {
+      if (e instanceof JiraError && e.status === 404) throw new Blocked(`${s.parentKey} no longer exists (deleted or moved): Cancel this close`);
+      throw e;
+    }
     if (p.statusCategory !== 'done') {
       // Children are selected only once the parent is done, so rows here mean a PERSON reopened the parent after the
       // close was approved: never close it again over them.

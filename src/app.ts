@@ -179,7 +179,11 @@ export async function getState(deps: AppDeps, v: Viewer) {
   const active = [];
   for (const s of live) {
     const jobs = await deps.store.jobsForStorm(s.stormId);
-    active.push({ storm: s, jobs: jobs.map(jobView) });
+    // A job Floodgate parked shows WHY on the card (the latest JOB_BLOCKED reason), so the lead knows what to fix.
+    const parked = jobs.some((j) => j.pausedBy === 'floodgate');
+    const reasons = parked ? (await deps.store.auditFor(s.stormId)).filter((a) => a.action === 'JOB_BLOCKED') : [];
+    const reason = reasons.length ? reasons[reasons.length - 1]!.detail : null;
+    active.push({ storm: s, jobs: jobs.map((j) => ({ ...jobView(j), blockedReason: j.pausedBy === 'floodgate' ? reason : null })) });
   }
   // Reconcile-on-open: never inside this resolver (it must return fast); one claimant pushes the event.
   let reconciling = false;

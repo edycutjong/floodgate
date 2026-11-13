@@ -567,6 +567,10 @@ describe('executor: one cascade waits for every fold', () => {
     h.clock.now += 30 * 60_000;
     const { janitor } = await import('../src/app');
     expect(await janitor({ store: h.store, jira: h.jira, now: h.now, pushFold: h.push, pushSeed: async () => {} })).toEqual([]);
+    // Cancel ends the parked close (re-running its prelude would only park it again); the storm can be resolved again.
+    await h.store.updateStorm(stormId, { phase: 'CLOSING' });
+    await cancelRemaining(h.deps, 'cascade-b', 'lead-1', h.clock.now);
+    expect([(await h.store.getJob('cascade-b'))!.status, (await h.store.getStorm(stormId))!.phase]).toEqual(['DISMISSED', 'FOLDED']);
   });
 
   it('a parent a person reopened after the close selected its children is never closed again over them', async () => {

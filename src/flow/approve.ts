@@ -199,6 +199,21 @@ export async function cancelRemaining(deps: Pick<ApproveDeps, 'store' | 'push'>,
   const { store } = deps;
   const job = await store.getJob(jobId);
   if (!job || !['APPROVED', 'RUNNING', 'PAUSED'].includes(job.status)) return 0;
+  if (job.pausedBy === 'floodgate') {
+    // Parked in its prelude (no parent yet, no Done transition, parent reopened or gone): no worker is running and
+    // re-running the prelude would only park it again. End it here. A fold parks only before its parent exists, so none
+    // of its rows was written; a close goes back to FOLDED so the lead can resolve again later.
+    if (!(await store.updateJob(jobId, { status: 'DISMISSED', pausedBy: null, finishedMs: nowMs }, ['PAUSED']))) return 0;
+    const rows = (await store.items(jobId)).filter((x) => x.step === 'PENDING' || x.step === 'HELD_UNKNOWN');
+    for (const i of rows) await store.updateItemIf(jobId, i.issueKey, { step: 'CANCELLED', updatedMs: nowMs }, ['PENDING', 'HELD_UNKNOWN']);
+    if (job.kind === 'FOLD') await store.unclaim(jobId, (await store.items(jobId)).filter((x) => ['PENDING', 'CANCELLED', 'SKIPPED'].includes(x.step)).map((x) => x.issueKey));
+    else {
+      const st = await store.getStorm(job.stormId);
+      if (st?.phase === 'CLOSING') await store.updateStorm(job.stormId, { phase: 'FOLDED' });
+    }
+    await store.audit({ atMs: nowMs, actor: accountId, action: 'CANCEL_REMAINING', stormId: job.stormId, detail: `stopped job ended, ${rows.length} not written` });
+    return rows.length;
+  }
   // Only rows still PENDING flip (a row the worker just advanced is partly written and finishes). Claims are NOT
   // released here: a worker may be mid-write on a row it read as PENDING. The lease-holding worker releases the
   // CANCELLED rows itself when the job finalizes, so no other fold can claim a request this one is still writing.
