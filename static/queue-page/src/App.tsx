@@ -327,9 +327,10 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
     call<Preview>('getPreview', { stormId: storm.stormId, serviceSet: sigma })
       .then((x) => {
         setP(x);
-        setS(x.sFold);
-        // A Rovo proposal pre-fills the reply and the per-row suggestions; it excludes nothing until the lead says so.
-        setExcluded(new Set((x.proposal?.suggestions ?? []).filter((q) => q.state === 'ACCEPTED').map((q) => q.issueKey)));
+        setS((cur) => (cur >= x.sFoldFloor ? cur : x.sFold));
+        // A Rovo proposal pre-fills the reply and the per-row suggestions; it excludes only what the lead accepted. The
+        // lead's own exclusions survive a reload (a ticked request type); keys outside the new fold are dropped below.
+        setExcluded((cur) => new Set([...cur, ...(x.proposal?.suggestions ?? []).filter((q) => q.state === 'ACCEPTED').map((q) => q.issueKey)]));
         setSugg(x.proposal?.suggestions ?? []);
         setVariants(x.proposal?.variants ?? {});
         setReply((cur) => cur || x.proposal?.reply || '');
@@ -351,17 +352,19 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   const view = useMemo(() => {
     if (!p) return null;
     const foldKeys = new Set(foldAt(p.rows, s));
+    // Only keys inside the current fold can be excluded (Approve rejects any other): a stale key is simply not shown.
     const fold = p.rows.filter((r) => foldKeys.has(r.key) && !excluded.has(r.key));
     const gate = gateRefused(p.rows);
     const scored = p.rows.filter((r) => !foldKeys.has(r.key) && !gate.includes(r));
-    const mine = p.rows.filter((r) => excluded.has(r.key));
+    const mine = p.rows.filter((r) => excluded.has(r.key) && foldKeys.has(r.key));
     const byOrg = new Map<string, Row[]>();
     for (const r of fold) {
       const org = r.orgNames?.[0] ?? (r.orgIds.length ? r.orgIds[0]! : 'No organization');
       byOrg.set(org, [...(byOrg.get(org) ?? []), r]);
     }
-    return { fold, gate, scored, mine, byOrg, orgs: new Set(fold.flatMap((r) => r.orgIds)).size };
-  }, [p, s, excluded]);
+    const visibleSugg = sugg.filter((q) => foldKeys.has(q.issueKey));
+    return { fold, gate, scored, mine, byOrg, orgs: new Set(fold.flatMap((r) => r.orgIds)).size, foldKeys, visibleSugg };
+  }, [p, s, excluded, sugg]);
 
   const approve = async () => {
     if (!p || !view) return;
@@ -376,7 +379,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
         sFold: s,
         keySetHash: await keySetHash(keys),
         replyCanonical: reply,
-        excludedKeys: [...excluded],
+        excludedKeys: [...excluded].filter((k) => view.foldKeys.has(k)),
         variants: vs,
         ...(p.proposal ? { proposalJobId: p.proposal.jobId } : {}),
       });
@@ -401,7 +404,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
       </h2>
       {p.proposal && (
         <p className="proposal" role="status">
-          <strong>Rovo proposed this fold.</strong> It drafted the reply below and flagged {p.proposal.suggestions.length} request{p.proposal.suggestions.length === 1 ? '' : 's'} to take out. It can only remove requests,
+          <strong>Rovo proposed this fold.</strong> It drafted the reply below and flagged {view.visibleSugg.length} request{view.visibleSugg.length === 1 ? '' : 's'} in this fold to take out. It can only remove requests,
           never add one, and nothing is linked or sent until you press Approve.
         </p>
       )}
@@ -442,21 +445,22 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
                   .map((r) => (
                     <li key={r.key}>
                       <code>{r.key}</code> <span className="sum">{r.summary}</span> <span className="muted">{r.matched.slice(0, 4).join(' · ')}</span> <code>{r.score.toFixed(2)}</code>{' '}
-                      <button className="link" onClick={() => setExcluded(new Set([...excluded, r.key]))}>
+                      <button className="link" aria-label={`Exclude ${r.key}`} onClick={() => setExcluded(new Set([...excluded, r.key]))}>
                         Exclude
                       </button>
                       {sugg.filter((q) => q.issueKey === r.key && q.state === 'PENDING').map((q) => (
                         <span key={q.issueKey} className="rovo-note">
                           {' '}
                           Rovo suggests excluding: {q.reason}{' '}
-                          <button className="link" onClick={() => void decide(r.key, true)}>
+                          <button className="link" aria-label={`Accept Rovo's suggestion: exclude ${r.key}`} onClick={() => void decide(r.key, true)}>
                             Accept
                           </button>{' '}
-                          <button className="link" onClick={() => void decide(r.key, false)}>
+                          <button className="link" aria-label={`Keep ${r.key} in the fold`} onClick={() => void decide(r.key, false)}>
                             Keep
                           </button>
                         </span>
                       ))}
+                      {sugg.some((q) => q.issueKey === r.key && q.state === 'KEPT') && <span className="muted"> · Rovo suggested excluding this; you kept it</span>}
                     </li>
                   ))}
               </ul>
@@ -477,7 +481,11 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
                   <li key={r.key}>
                     <code>{r.key}</code> <span className="sum">{r.summary}</span>
                     {sugg.some((q) => q.issueKey === r.key && q.state === 'ACCEPTED') ? <span className="muted"> · on Rovo's suggestion, accepted by you</span> : null}{' '}
-                    <button className="link" onClick={() => setExcluded(new Set([...excluded].filter((k) => k !== r.key)))}>
+                    <button
+                      className="link"
+                      aria-label={`Put ${r.key} back in the fold`}
+                      onClick={() => (sugg.some((q) => q.issueKey === r.key) ? void decide(r.key, false) : setExcluded(new Set([...excluded].filter((k) => k !== r.key))))}
+                    >
                       Put back
                     </button>
                   </li>
@@ -491,12 +499,15 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
       <div className="composer">
         <h3>Reply every folded customer gets, on their own request</h3>
         <textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="We know sign-in is failing for some customers and are working on a fix. No need to send more details." />
-        {Object.keys(variants).length > 0 && (
+        {Object.keys(variants).some((org) => view.fold.some((r) => r.orgIds.includes(org))) && (
           <div className="variants">
             <h4>Replies written for one organization</h4>
-            {Object.keys(variants).map((org) => (
+            {Object.keys(variants).filter((org) => view.fold.some((r) => r.orgIds.includes(org))).map((org) => (
               <label key={org}>
-                {p.rows.find((r) => r.orgIds.includes(org))?.orgNames?.[0] ?? org}
+                {(() => {
+                  const own = p.rows.find((r) => r.orgIds.includes(org));
+                  return own?.orgNames?.[own.orgIds.indexOf(org)] ?? org;
+                })()}
                 <textarea rows={2} value={variants[org]} onChange={(e) => setVariants({ ...variants, [org]: e.target.value })} />
               </label>
             ))}

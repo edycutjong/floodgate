@@ -219,7 +219,7 @@ interface ActionPayload {
   context?: { jira?: { projectKey?: string } };
 }
 
-/** The invoking user as Jira sees them. Action inputs never decide authorization (docs: "never rely on values passed as inputs"). */
+/** The invoking user as Jira sees them (account id from /myself, used only to label the audit line). Action inputs never decide authorization (docs: "never rely on values passed as inputs"). */
 async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   const projectKey = payload.projectKey ?? payload.context?.jira?.projectKey;
   if (!projectKey || !/^[A-Z][A-Z0-9_]*$/.test(projectKey)) return 'Which service project? Give me its key, for example SUP.';
@@ -227,7 +227,8 @@ async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   await ensureSchema();
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;
-  return { accountId: 'rovo', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
+  const accountId = await asUser().myAccountId().catch(() => '');
+  return { accountId: accountId || 'unknown-user', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
 }
 
 /** get-storm (GET): every live storm in a project, with its id, plus per-service velocity. Reads only. */

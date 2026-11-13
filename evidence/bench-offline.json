@@ -2,20 +2,20 @@
  "generatedBy": "scripts/bench.ts",
  "environment": "in-process fakes (MemoryStore, FakeJira, FakeJsm); no network; seed A via the in-app seeder; demo profile",
  "note": "Timings are compute cost on fakes, NOT fold time on a Jira site. Live fold time is not yet measured.",
- "runs": 20,
+ "runs": 5,
  "falseFoldsTotal": 0,
  "falseWritesTotal": 0,
  "previewMs": {
-  "p50": 62.4,
-  "p95": 65.3,
-  "min": 61.1,
-  "max": 76.5
+  "p50": 66.7,
+  "p95": 80.6,
+  "min": 64.6,
+  "max": 80.6
  },
  "executorMs": {
-  "p50": 97.1,
-  "p95": 101.8,
-  "min": 96.3,
-  "max": 103.8
+  "p50": 106,
+  "p95": 113.1,
+  "min": 103.7,
+  "max": 113.1
  },
  "recallPct": {
   "p50": 96.5,
@@ -43,8 +43,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 76.5,
-   "executorMs": 103.8
+   "previewMs": 80.6,
+   "executorMs": 113.1
   },
   {
    "run": 2,
@@ -65,8 +65,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 65.3,
-   "executorMs": 98.4
+   "previewMs": 66.7,
+   "executorMs": 107.6
   },
   {
    "run": 3,
@@ -87,8 +87,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.5,
-   "executorMs": 97.3
+   "previewMs": 67.3,
+   "executorMs": 104.9
   },
   {
    "run": 4,
@@ -109,8 +109,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 62.6,
-   "executorMs": 96.8
+   "previewMs": 66.3,
+   "executorMs": 106
   },
   {
    "run": 5,
@@ -131,338 +131,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 61.5,
-   "executorMs": 96.8
-  },
-  {
-   "run": 6,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 62.5,
-   "executorMs": 96.3
-  },
-  {
-   "run": 7,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 62.7,
-   "executorMs": 96.9
-  },
-  {
-   "run": 8,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.4,
-   "executorMs": 98.1
-  },
-  {
-   "run": 9,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.9,
-   "executorMs": 96.7
-  },
-  {
-   "run": 10,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.3,
-   "executorMs": 97.7
-  },
-  {
-   "run": 11,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.7,
-   "executorMs": 97.1
-  },
-  {
-   "run": 12,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 62.8,
-   "executorMs": 96.8
-  },
-  {
-   "run": 13,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 62.4,
-   "executorMs": 98.3
-  },
-  {
-   "run": 14,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.7,
-   "executorMs": 96.5
-  },
-  {
-   "run": 15,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 63.5,
-   "executorMs": 96.9
-  },
-  {
-   "run": 16,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.2,
-   "executorMs": 98.7
-  },
-  {
-   "run": 17,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 63.6,
-   "executorMs": 96.6
-  },
-  {
-   "run": 18,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.9,
-   "executorMs": 97.1
-  },
-  {
-   "run": 19,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 61.1,
-   "executorMs": 97.4
-  },
-  {
-   "run": 20,
-   "seeded": 213,
-   "stormMembers": 170,
-   "folded": 164,
-   "refused": 23,
-   "refusedByCode": {
-    "BEFORE_STORM": 7,
-    "NOT_SIMILAR": 11,
-    "CLOSED": 1,
-    "LINKED": 2,
-    "SERVICE": 2
-   },
-   "falseFolds": 0,
-   "falseWrites": 0,
-   "recallPct": 96.5,
-   "itemsDone": 164,
-   "itemsOther": 0,
-   "jiraWrites": 657,
-   "previewMs": 62.6,
-   "executorMs": 101.8
+   "previewMs": 64.6,
+   "executorMs": 103.7
   }
  ]
 }

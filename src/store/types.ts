@@ -288,6 +288,7 @@ export interface Store {
   unclaim(jobId: string, keys: readonly string[]): Promise<void>;
   claimedBy(keys: readonly string[]): Promise<Record<string, string>>;
 
+  /** Replaces every variant of the job with exactly this set. */
   saveVariants(jobId: string, variants: Record<string, string>): Promise<void>;
   variants(jobId: string): Promise<Record<string, string>>;
 

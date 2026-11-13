@@ -414,7 +414,9 @@ export class SqlStore implements Store {
     return out;
   }
 
+  /** REPLACES the job's variants: a variant the lead removed must not survive Approve. */
   async saveVariants(jobId: string, v: Record<string, string>) {
+    await this.db.update(`DELETE FROM reply_variant WHERE job_id = ?`, [jobId]);
     for (const [org, body] of Object.entries(v))
       await this.db.update(`INSERT INTO reply_variant (job_id, org_id, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)`, [jobId, org, body]);
   }

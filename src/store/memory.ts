@@ -225,7 +225,7 @@ export class MemoryStore implements Store {
   }
 
   async saveVariants(jobId: string, v: Record<string, string>) {
-    this.variantRows.set(jobId, { ...(this.variantRows.get(jobId) ?? {}), ...v });
+    this.variantRows.set(jobId, { ...v });
   }
   async variants(jobId: string) {
     return { ...(this.variantRows.get(jobId) ?? {}) };

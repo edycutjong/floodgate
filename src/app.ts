@@ -8,7 +8,7 @@ import type { JiraPort, IssueSnapshot } from './flow/ports';
 import type { JobEvent } from './flow/executor';
 import { runJob, type RunResult } from './flow/executor';
 import { evaluateService, stormConfigOf } from './flow/detect';
-import { computePreview, type PreviewResult } from './flow/preview';
+import { computePreview, foldFromSnapshot, type PreviewResult } from './flow/preview';
 import { approveFold, cancelRemaining, pauseJob, resumeJob, retryFailed, type ApproveInput } from './flow/approve';
 import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from './flow/cascade';
 import { draftReplyFacts, explainRefusalText, proposalFor, proposeFold, weakestFoldsText, type ProposalView } from './flow/agent';
@@ -236,7 +236,7 @@ export async function decideSuggestion(deps: AppDeps, v: Viewer, input: { jobId?
 
 /**
  * Rovo actions. The invoking user's own Jira permissions decide (never the action inputs); `accountId` is only a label
- * for the audit line because Forge does not hand an action the caller's id. Reads need Browse; a proposal needs the same
+ * for the audit line (resolved from Jira's /myself as the user). Reads need Browse; a proposal needs the same
  * permissions as Approve, and still writes nothing to Jira.
  */
 export async function agentAction(deps: AppDeps, v: Viewer, name: 'draft-replies' | 'list-weakest-folds' | 'explain-refusal' | 'propose-fold', input: Record<string, unknown>): Promise<string> {
@@ -263,9 +263,15 @@ export async function approve(deps: AppDeps, v: Viewer, input: Omit<ApproveInput
   await stormIn(deps.store, v, snap.stormId);
   const r = await approveFold({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold }, { ...input, accountId: v.accountId });
   // A Rovo proposal's undecided suggestions are decided by the Approve itself: excluded = accepted, otherwise kept.
-  if (input.proposalJobId && r.jobId === input.proposalJobId)
-    for (const s of await deps.store.suggestions(r.jobId))
-      if (s.state === 'PENDING') await deps.store.decideSuggestion(r.jobId, s.issueKey, (input.excludedKeys ?? []).includes(s.issueKey) ? 'ACCEPTED' : 'KEPT', v.accountId);
+  // Suggestions for keys outside this fold were never shown to the lead, so they stay PENDING (stale), not "kept".
+  if (input.proposalJobId && r.jobId === input.proposalJobId) {
+    const inFold = new Set(foldFromSnapshot(snap, input.sFold));
+    for (const s of await deps.store.suggestions(r.jobId)) {
+      const excluded = (input.excludedKeys ?? []).includes(s.issueKey);
+      if (s.state === 'PENDING' && (excluded || inFold.has(s.issueKey))) await deps.store.decideSuggestion(r.jobId, s.issueKey, excluded ? 'ACCEPTED' : 'KEPT', v.accountId);
+      else if (s.state === 'ACCEPTED' && !excluded && inFold.has(s.issueKey)) await deps.store.decideSuggestion(r.jobId, s.issueKey, 'KEPT', v.accountId);
+    }
+  }
   return r;
 }
 

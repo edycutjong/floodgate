@@ -284,6 +284,12 @@ export class JiraClient {
     return this.call<{ id: string; name: string; schema?: { custom?: string } }[]>('GET', p`/rest/api/3/field`);
   }
 
+  /** The invoking user (as the user): an account id for audit lines. */
+  async myAccountId(): Promise<string> {
+    const r = await this.call<{ accountId?: string }>('GET', p`/rest/api/3/myself`);
+    return r.accountId ?? '';
+  }
+
   /** Authorization: never trust context or inputs; ask Jira what the viewer may do. */
   async myPermissions(projectKey: string, permissions: string[]): Promise<Record<string, boolean>> {
     const r = await this.call<{ permissions: Record<string, { havePermission: boolean }> }>(

@@ -96,6 +96,7 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   }
 
   const proposal = input.proposalJobId ? await store.getJob(input.proposalJobId) : null;
+  if (proposal && proposal.kind !== 'FOLD') throw new ApproveError('That proposal is not a fold');
   const jobId = proposal && proposal.status === 'PROPOSED' && proposal.stormId === storm.stormId ? proposal.jobId : randomUUID();
   const won = await store.claim(jobId, gatePassed);
   for (const k of gatePassed) if (!won.includes(k)) dropped.push({ key: k, reason: 'already in another fold' });

@@ -126,6 +126,10 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     await store.saveVariants('j-v', { o1: 'Hi Acme' });
     await store.saveVariants('j-v', { o1: 'Hello Acme', o2: 'Hi Birchwood' });
     expect(await store.variants('j-v')).toEqual({ o1: 'Hello Acme', o2: 'Hi Birchwood' });
+    await store.saveVariants('j-v', { o2: 'Only Birchwood' }); // replaces: o1 is gone
+    expect(await store.variants('j-v')).toEqual({ o2: 'Only Birchwood' });
+    await store.saveVariants('j-v', {});
+    expect(await store.variants('j-v')).toEqual({});
     await store.saveRefusals([
       { stormId: 's-p', issueKey: 'SUP-2', code: 'NOT_SIMILAR', detail: 'Not similar enough (0.12 < 0.22)', score: 0.12 },
       { stormId: 's-p', issueKey: 'SUP-3', code: 'CLOSED', detail: 'Already resolved', score: null },
