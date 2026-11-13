@@ -23,6 +23,13 @@ describe('judge-facing strings', () => {
     expect(ui).toMatch(/Fold \{view\.fold\.length\} requests under a new internal incident\?/);
     expect(ui).toMatch(/Nothing has been posted to customers/);
   });
+  it('agent: the page says Rovo only proposes, hints with a copyable prompt (never assumes chat), and errors are retryable', () => {
+    expect(ui).toMatch(/Copy prompt/);
+    expect(ui).toMatch(/it cannot approve, post to customers or add a request/);
+    expect(ui).toMatch(/Rovo proposed this fold/);
+    expect(ui).toMatch(/Nothing was changed\./);
+    expect(ui).toMatch(/Try again/);
+  });
   it('S0: the seeder discloses what it creates, labels it demo data, and says customer accounts remain', () => {
     expect(s0).not.toMatch(/\bmerg(e|es|ed|ing)\b/i);
     expect(s0).toMatch(/3 demo customer organizations, 56 demo customers on @example.com/);

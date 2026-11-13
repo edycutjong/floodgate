@@ -100,3 +100,5 @@ button.link { border: 0; padding: 0 4px; color: var(--ds-link, #0c66e4); backgro
 .variants { margin: 8px 0; }
 .variants label { display: block; margin: 4px 0; }
 .variants textarea { width: 100%; }
+.rovo-prompt { margin: 8px 0; }
+.rovo-prompt code { white-space: normal; }

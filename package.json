@@ -13,6 +13,7 @@
     "lint": "eslint src test scripts fixtures",
     "test": "vitest run",
     "sim": "tsx scripts/sim-decoy-storm.ts",
+    "bench": "tsx scripts/bench.ts",
     "fixtures": "tsx fixtures/generate.ts",
     "ci": "npm run typecheck && npm run lint && npm test && npm run test:seeder && npm run sim -- --check && npm run ui:build && npm run manifest:check",
     "manifest:check": "node scripts/check-manifest.cjs",

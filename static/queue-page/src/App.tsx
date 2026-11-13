@@ -135,7 +135,15 @@ export function App() {
           ))}
         </nav>
       </header>
-      {error && <p className="fg-alert" role="alert">Could not load: {error}</p>}
+      {error && (
+        <p className="fg-alert" role="alert">
+          Could not load Floodgate: {error}. Nothing was changed.{' '}
+          <button className="link" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!state && !error && tab === 'storm' && <p className="muted" role="status">Reading this project's request queue…</p>}
       {tab === 'storm' && state && <StormTab state={state} reload={load} openFirstRun={() => setTab('settings')} />}
       {tab === 'history' && <HistoryTab />}
       {tab === 'settings' && <SettingsTab />}
@@ -194,6 +202,37 @@ function StormTab({ state, reload, openFirstRun }: { state: State; reload: () =>
   );
 }
 
+/**
+ * Rovo may not be enabled on this site, and a page cannot tell (V24): so the agent hint is a prompt to copy, never a
+ * button that assumes chat exists. The agent only proposes; the Approve button stays on this page.
+ */
+function RovoPrompt({ storm, projectKey }: { storm: Storm; projectKey: string }) {
+  const [copied, setCopied] = useState(false);
+  const prompt = `In Floodgate, project ${projectKey}: draft the reply for storm ${storm.stormId}, list the weakest folds, and propose the fold.`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <details className="rovo-prompt">
+      <summary>Ask the Floodgate agent in Rovo chat</summary>
+      <p className="muted">
+        If Rovo is on for your site, paste this into chat. The agent stores a proposal for you to review here; it cannot approve, post to customers or add a request.
+      </p>
+      <p>
+        <code>{prompt}</code>{' '}
+        <button className="link" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy prompt'}
+        </button>
+      </p>
+    </details>
+  );
+}
+
 function bannerLine(s: Storm, windowMin: number): string {
   const base = `${service(s.serviceKey)} · ${s.peakV} requests in ${windowMin} min`;
   return s.baseline > 0 ? `${base} · ${(s.peakV / s.baseline).toFixed(0)}× normal` : `${base} · above the ${s.threshold}-request minimum · baseline: learning`;
@@ -229,6 +268,7 @@ function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView
         {storm.parentKey ? ` · internal incident ${storm.parentKey}` : ''}
       </p>
       {err && <p className="fg-alert" role="alert">{err}</p>}
+      <RovoPrompt storm={storm} projectKey={state.project.key} />
 
       {fold.map((j) => (
         <KeeperLog key={j.jobId} job={j} title="Fold" live={LIVE_FOLD.includes(j.status)} canAct={state.canAct} onChange={reload} />
