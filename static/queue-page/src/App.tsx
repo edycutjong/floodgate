@@ -1,78 +1,731 @@
 import { invoke } from '@forge/bridge';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { compareKeys, foldAt, gateRefused, keySetHash } from './fold';
+import './floodgate.css';
 
-interface ServiceGauge {
+// ------------------------------------------------------------------ resolver shapes
+interface Gauge {
   serviceKey: string;
   count: number;
   threshold: number;
 }
+interface Storm {
+  stormId: string;
+  serviceKey: string;
+  t0Ms: number;
+  detectedMs: number;
+  peakV: number;
+  threshold: number;
+  baseline: number;
+  activity: 'ACTIVE' | 'SUBSIDED';
+  phase: 'OPEN' | 'FOLDED' | 'CLOSING' | 'CLOSED' | 'DISMISSED';
+  parentKey: string | null;
+  isDemo: boolean;
+}
+interface JobView {
+  jobId: string;
+  kind: 'FOLD' | 'CASCADE';
+  status: string;
+  proposedBy: string | null;
+  approvedBy: string | null;
+  total: number;
+  done: number;
+  skipped: number;
+  failed: number;
+  reply: string;
+  startedMs: number | null;
+  finishedMs: number | null;
+  terminal: boolean;
+}
 interface State {
   project: { id: string; key: string };
   windowMin: number;
-  services: ServiceGauge[];
+  demo: boolean;
+  gauges: Gauge[];
+  active: { storm: Storm; jobs: JobView[] }[];
+  canAct: boolean;
+  diagnostics: boolean;
   at: number;
 }
+interface Row {
+  key: string;
+  service: string;
+  createdMs: number;
+  score: number;
+  code: string | null;
+  codeOnly: boolean;
+  orgIds: string[];
+  orgNames?: string[];
+  matched: string[];
+  summary: string;
+  chip?: string;
+}
+interface Preview {
+  previewId: string;
+  stormId: string;
+  sFold: number;
+  sFoldFloor: number;
+  serviceSet: string[];
+  rows: Row[];
+  keySetHash: string;
+  truncated: boolean;
+}
+interface LogItem {
+  key: string;
+  step: string;
+  skipReason: string | null;
+  error: string | null;
+  attempts: number;
+  atMs: number;
+}
+
+const POLL_MS = 15_000;
+const LOG_POLL_MS = 3_000;
+const SLIDER_MAX = 0.8;
+
+const call = <T,>(key: string, payload?: Record<string, unknown>) => invoke(key, payload) as Promise<T>;
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, '');
+const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const service = (k: string) => `Request type ${k}`;
+const LIVE_FOLD = ['APPROVED', 'RUNNING', 'PAUSED'];
+
+// ------------------------------------------------------------------ app
+export function App() {
+  const [tab, setTab] = useState<'storm' | 'history' | 'settings'>('storm');
+  const [state, setState] = useState<State | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      call<State>('getState')
+        .then((s) => (setState(s), setError(null)))
+        .catch((e: unknown) => setError(errText(e))),
+    [],
+  );
+  useEffect(() => {
+    void load();
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  return (
+    <main className="fg">
+      <header className="fg-head">
+        <h1>Floodgate</h1>
+        <nav role="tablist">
+          {(['storm', 'history', 'settings'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'tab on' : 'tab'} onClick={() => setTab(t)}>
+              {t === 'storm' ? 'Storm' : t === 'history' ? 'History' : 'Settings'}
+            </button>
+          ))}
+        </nav>
+      </header>
+      {error && <p className="fg-alert" role="alert">Could not load: {error}</p>}
+      {tab === 'storm' && state && <StormTab state={state} reload={load} />}
+      {tab === 'history' && <HistoryTab />}
+      {tab === 'settings' && <SettingsTab />}
+      {state?.diagnostics && <Diagnostics />}
+    </main>
+  );
+}
+
+// ------------------------------------------------------------------ S1/S2: gauges and storms
+function GaugeRow({ g, windowMin, big }: { g: Gauge; windowMin: number; big?: boolean }) {
+  const top = Math.max(g.threshold * 1.5, g.count, 1);
+  const storming = g.count >= g.threshold;
+  return (
+    <div className={big ? 'gauge big' : 'gauge'} aria-label={`${service(g.serviceKey)}: ${g.count} in ${windowMin} min, flood line ${g.threshold}`}>
+      <div className="gauge-name">{service(g.serviceKey)}</div>
+      <div className="gauge-channel">
+        <div className="gauge-level" style={{ width: `${(100 * g.count) / top}%` }} />
+        <div className="gauge-line" style={{ left: `${(100 * g.threshold) / top}%` }} title={`flood line ${g.threshold}`} />
+      </div>
+      <div className={storming ? 'gauge-num storm' : 'gauge-num'}>
+        {g.count} <span className="muted">/ {g.threshold}</span>
+      </div>
+    </div>
+  );
+}
+
+function StormTab({ state, reload }: { state: State; reload: () => Promise<unknown> }) {
+  const live = state.active.filter((a) => a.storm.phase !== 'CLOSED' && a.storm.phase !== 'DISMISSED');
+  return (
+    <section>
+      <p className="muted">
+        Requests per request type over the last {state.windowMin} minutes{state.demo ? ' (demo profile: the window is shortened, labelled "sped up")' : ''}. The red line is where a storm starts.
+      </p>
+      {live.length === 0 && <span className="plate watch">WATCHING</span>}
+      {state.gauges.length === 0 && <p>No requests in the window. No storm.</p>}
+      <div className="gauges">
+        {state.gauges.map((g) => (
+          <GaugeRow key={g.serviceKey} g={g} windowMin={state.windowMin} big={live.some((a) => a.storm.serviceKey === g.serviceKey)} />
+        ))}
+      </div>
+      {!state.canAct && live.length > 0 && <p className="muted">You can watch this storm. Folding needs link, comment and transition permissions on {state.project.key}.</p>}
+      {live.map((a) => (
+        <StormCard key={a.storm.stormId} storm={a.storm} jobs={a.jobs} state={state} reload={reload} />
+      ))}
+    </section>
+  );
+}
+
+function bannerLine(s: Storm, windowMin: number): string {
+  const base = `${service(s.serviceKey)} · ${s.peakV} requests in ${windowMin} min`;
+  return s.baseline > 0 ? `${base} · ${(s.peakV / s.baseline).toFixed(0)}× normal` : `${base} · above the ${s.threshold}-request minimum · baseline: learning`;
+}
+
+function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView[]; state: State; reload: () => Promise<unknown> }) {
+  const [reviewing, setReviewing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fold = jobs.filter((j) => j.kind === 'FOLD');
+  const runningFold = fold.find((j) => LIVE_FOLD.includes(j.status));
+  const cascade = jobs.find((j) => j.kind === 'CASCADE' && j.status !== 'DISMISSED');
+  const plate = storm.phase === 'OPEN' ? 'STORM' : storm.phase === 'FOLDED' ? 'FOLDED' : storm.phase === 'CLOSING' ? 'CLOSING' : storm.phase;
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setErr(null);
+    try {
+      await fn();
+      await reload();
+    } catch (e) {
+      setErr(errText(e));
+    }
+  };
+
+  return (
+    <article className="storm">
+      <div className="storm-head">
+        <span className={`plate ${plate === 'STORM' ? 'storm' : 'after'}`}>{plate}</span>
+        <span className="banner">{bannerLine(storm, state.windowMin)}</span>
+        {storm.isDemo && <span className="plate demo">DEMO STORM · SPED UP</span>}
+      </div>
+      <p className="muted">
+        Started {hhmmss(storm.t0Ms)} · detected {hhmmss(storm.detectedMs)} · {storm.activity === 'ACTIVE' ? 'still arriving' : 'subsided'}
+        {storm.parentKey ? ` · internal incident ${storm.parentKey}` : ''}
+      </p>
+      {err && <p className="fg-alert" role="alert">{err}</p>}
+
+      {fold.map((j) => (
+        <KeeperLog key={j.jobId} job={j} title="Fold" live={LIVE_FOLD.includes(j.status)} canAct={state.canAct} onChange={reload} />
+      ))}
+
+      {cascade && cascade.status === 'PROPOSED' && <ProposedClose storm={storm} job={cascade} canAct={state.canAct} act={act} />}
+      {cascade && cascade.status !== 'PROPOSED' && <KeeperLog job={cascade} title="Close" live={!cascade.terminal} canAct={state.canAct} onChange={reload} />}
+
+      {state.canAct && storm.phase === 'OPEN' && !runningFold && !reviewing && (
+        <div className="actions">
+          <button className="primary" onClick={() => setReviewing(true)}>
+            Review storm
+          </button>
+          <button className="subtle" onClick={() => act(() => call('dismiss', { stormId: storm.stormId, what: 'storm' }))}>
+            Not a storm (dismiss)
+          </button>
+        </div>
+      )}
+      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !reviewing && (
+        <div className="actions">
+          <button className="subtle" onClick={() => setReviewing(true)}>
+            Review new arrivals
+          </button>
+        </div>
+      )}
+      {reviewing && (
+        <Review
+          storm={storm}
+          gauges={state.gauges}
+          onDone={async () => {
+            setReviewing(false);
+            await reload();
+          }}
+        />
+      )}
+      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !cascade && <ResolveIncident storm={storm} act={act} />}
+    </article>
+  );
+}
+
+// ------------------------------------------------------------------ S3/S3b/S4: review, composer, approve
+function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDone: () => Promise<void> }) {
+  const [sigma, setSigma] = useState<string[]>([]);
+  const [p, setP] = useState<Preview | null>(null);
+  const [s, setS] = useState(0);
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [reply, setReply] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setP(null);
+    call<Preview>('getPreview', { stormId: storm.stormId, serviceSet: sigma })
+      .then((x) => (setP(x), setS(x.sFold), setExcluded(new Set())))
+      .catch((e: unknown) => setErr(errText(e)));
+  }, [storm.stormId, sigma]);
+
+  const view = useMemo(() => {
+    if (!p) return null;
+    const foldKeys = new Set(foldAt(p.rows, s));
+    const fold = p.rows.filter((r) => foldKeys.has(r.key) && !excluded.has(r.key));
+    const gate = gateRefused(p.rows);
+    const scored = p.rows.filter((r) => !foldKeys.has(r.key) && !gate.includes(r));
+    const mine = p.rows.filter((r) => excluded.has(r.key));
+    const byOrg = new Map<string, Row[]>();
+    for (const r of fold) {
+      const org = r.orgNames?.[0] ?? (r.orgIds.length ? r.orgIds[0]! : 'No organization');
+      byOrg.set(org, [...(byOrg.get(org) ?? []), r]);
+    }
+    return { fold, gate, scored, mine, byOrg, orgs: new Set(fold.flatMap((r) => r.orgIds)).size };
+  }, [p, s, excluded]);
+
+  const approve = async () => {
+    if (!p || !view) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const keys = view.fold.map((r) => r.key);
+      await call('approveFold', { previewId: p.previewId, sFold: s, keySetHash: await keySetHash(keys), replyCanonical: reply, excludedKeys: [...excluded] });
+      await onDone();
+    } catch (e) {
+      setErr(errText(e));
+      setConfirming(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (err && !p) return <p className="fg-alert" role="alert">{err}</p>;
+  if (!p || !view) return <p className="muted">Reading the storm window and scoring every request…</p>;
+  const others = gauges.filter((g) => g.serviceKey !== storm.serviceKey);
+  const refusedN = view.gate.length + view.scored.length + view.mine.length;
+
+  return (
+    <div className="review">
+      <h2 className="headline">
+        <span className="after-ink">{view.fold.length} fold</span> · <span className="refused-ink">{refusedN} refused</span>
+      </h2>
+      {p.truncated && <p className="fg-alert">More than 500 requests in the window: the oldest are not shown.</p>}
+      {others.length > 0 && (
+        <p className="sigma">
+          Possibly this incident, filed under{' '}
+          {others.map((g) => (
+            <label key={g.serviceKey}>
+              <input
+                type="checkbox"
+                checked={sigma.includes(g.serviceKey)}
+                onChange={(e) => setSigma(e.target.checked ? [...sigma, g.serviceKey] : sigma.filter((x) => x !== g.serviceKey))}
+              />{' '}
+              {service(g.serviceKey)} ({g.count})
+            </label>
+          ))}{' '}
+          — include?
+        </p>
+      )}
+      <label className="slider">
+        Similarity threshold <strong>{s.toFixed(2)}</strong>
+        <input type="range" min={p.sFoldFloor} max={SLIDER_MAX} step={0.01} value={s} onChange={(e) => setS(Number(e.target.value))} />
+        <span className="muted">The gate column never moves: the score can only refuse inside it.</span>
+      </label>
+
+      <div className="cols">
+        <div>
+          <h3>Fold ({view.fold.length})</h3>
+          {[...view.byOrg.entries()].map(([org, rows]) => (
+            <details key={org} open>
+              <summary>
+                {org} · {rows.length}
+              </summary>
+              <ul className="rows">
+                {rows
+                  .sort((a, b) => compareKeys(a.key, b.key))
+                  .map((r) => (
+                    <li key={r.key}>
+                      <code>{r.key}</code> <span className="sum">{r.summary}</span> <span className="muted">{r.matched.slice(0, 4).join(' · ')}</span> <code>{r.score.toFixed(2)}</code>{' '}
+                      <button className="link" onClick={() => setExcluded(new Set([...excluded, r.key]))}>
+                        Exclude
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+        <div>
+          <h3>Refused ({refusedN})</h3>
+          <h4>Gate (fixed)</h4>
+          <RefusedRows rows={view.gate} />
+          <h4>Score</h4>
+          <RefusedRows rows={view.scored.map((r) => ({ ...r, chip: r.chip ?? `Not similar enough (${r.score.toFixed(2)} < ${s.toFixed(2)})` }))} />
+          {view.mine.length > 0 && (
+            <>
+              <h4>Excluded by you</h4>
+              <ul className="rows">
+                {view.mine.map((r) => (
+                  <li key={r.key}>
+                    <code>{r.key}</code> <span className="sum">{r.summary}</span>{' '}
+                    <button className="link" onClick={() => setExcluded(new Set([...excluded].filter((k) => k !== r.key)))}>
+                      Put back
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="composer">
+        <h3>Reply every folded customer gets, on their own request</h3>
+        <textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="We know sign-in is failing for some customers and are working on a fix. No need to send more details." />
+        <div className="portal-card" aria-label="What one customer sees">
+          <div className="muted">What one customer sees on their own request</div>
+          <p>{reply || '…'}</p>
+          <p className="muted">
+            <code>Ref FG-</code>
+            <em>job id, added at Approve</em>
+          </p>
+        </div>
+      </div>
+      {err && <p className="fg-alert" role="alert">{err}</p>}
+      <div className="actions">
+        <button className="primary" disabled={!reply.trim() || view.fold.length === 0} onClick={() => setConfirming(true)}>
+          Approve fold…
+        </button>
+        <button className="subtle" onClick={() => void onDone()}>
+          Cancel
+        </button>
+      </div>
+      {confirming && (
+        <div className="dialog" role="dialog" aria-modal="true" aria-label="Approve fold">
+          <p>
+            Fold {view.fold.length} requests under a new internal incident? {view.fold.length} requests from {view.orgs} organization{view.orgs === 1 ? '' : 's'} get the reply below on their own request. {refusedN}{' '}
+            refused stay in your queue.
+          </p>
+          <blockquote>{reply}</blockquote>
+          <div className="actions">
+            <button className="primary" disabled={busy} onClick={approve}>
+              {busy ? 'Approving…' : 'Approve fold'}
+            </button>
+            <button className="subtle" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RefusedRows({ rows }: { rows: Row[] }) {
+  if (!rows.length) return <p className="muted">None.</p>;
+  return (
+    <ul className="rows">
+      {[...rows]
+        .sort((a, b) => compareKeys(a.key, b.key))
+        .map((r) => (
+          <li key={r.key}>
+            <code>{r.key}</code> <span className="sum">{r.summary}</span> <span className="stamp">{r.chip ?? r.code}</span>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+// ------------------------------------------------------------------ S5/S7: keeper's log
+function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title: string; live: boolean; canAct: boolean; onChange: () => Promise<unknown> }) {
+  const [items, setItems] = useState<LogItem[]>([]);
+  const [j, setJ] = useState(job);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      call<{ job: JobView; items: LogItem[] }>('jobLog', { jobId: job.jobId })
+        .then((r) => {
+          if (!alive) return;
+          setItems(r.items);
+          setJ(r.job);
+          if (r.job.terminal && live) void onChange();
+        })
+        .catch((e: unknown) => alive && setErr(errText(e)));
+    void load();
+    const t = live ? setInterval(load, LOG_POLL_MS) : undefined;
+    return () => {
+      alive = false;
+      if (t) clearInterval(t);
+    };
+  }, [job.jobId, live, onChange]);
+
+  const control = (op: string) =>
+    call('jobControl', { jobId: j.jobId, op })
+      .then(onChange)
+      .catch((e: unknown) => setErr(errText(e)));
+  const pct = j.total ? Math.round((100 * (j.done + j.skipped + j.failed)) / j.total) : 0;
+  const lines = [...items].sort((a, b) => b.atMs - a.atMs).slice(0, 40);
+  return (
+    <div className="log">
+      <div className="log-head">
+        <strong>
+          {title} · {j.status.toLowerCase()}
+        </strong>{' '}
+        <span className="after-ink">{j.done} done</span> · {j.skipped} skipped · {j.failed} failed · of {j.total}
+        <div className="bar">
+          <div style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      {err && <p className="fg-alert">{err}</p>}
+      <ol className="log-lines">
+        {lines.map((i) => (
+          <li key={i.key}>
+            <code>{hhmmss(i.atMs)}</code> <code>{i.key}</code> {i.step.toLowerCase().replace('_', ' ')}
+            {i.skipReason ? ` — ${i.skipReason}` : ''}
+            {i.error ? ` — ${i.error}` : ''}
+          </li>
+        ))}
+      </ol>
+      {canAct && !j.terminal && (
+        <div className="actions">
+          {j.status === 'PAUSED' ? <button onClick={() => control('resume')}>Resume</button> : <button onClick={() => control('pause')}>Pause</button>}
+          <button className="subtle" onClick={() => control('cancel')}>
+            Cancel the rest
+          </button>
+        </div>
+      )}
+      {canAct && j.terminal && j.failed > 0 && <button onClick={() => control('retry')}>Retry {j.failed} failed</button>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ S6/S7: resolve and proposed close
+function ResolveIncident({ storm, act }: { storm: Storm; act: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('The incident behind your request is fixed. Please try again; if anything still looks wrong, reply here and we will pick it up.');
+  if (!open)
+    return (
+      <div className="actions">
+        <button className="primary" onClick={() => setOpen(true)}>
+          Resolve incident…
+        </button>
+      </div>
+    );
+  return (
+    <div className="dialog" role="dialog" aria-label="Resolve incident">
+      <p>
+        Resolve {storm.parentKey} and close every folded request that is still linked and open. Each customer gets this note on their own request:
+      </p>
+      <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="actions">
+        <button className="primary" disabled={!note.trim()} onClick={() => act(() => call('resolveIncident', { stormId: storm.stormId, fixNote: note }))}>
+          Approve close
+        </button>
+        <button className="subtle" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProposedClose({ storm, job, canAct, act }: { storm: Storm; job: JobView; canAct: boolean; act: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [note, setNote] = useState(job.reply);
+  return (
+    <div className="proposal" role="status">
+      <p>
+        <strong>{storm.parentKey} was resolved in Jira.</strong> Review the fix note, then close the folded requests. Nothing has been posted to customers.
+      </p>
+      <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} disabled={!canAct} />
+      {canAct && (
+        <div className="actions">
+          <button className="primary" disabled={!note.trim()} onClick={() => act(() => call('resolveIncident', { stormId: storm.stormId, fixNote: note }))}>
+            Approve close
+          </button>
+          <button className="subtle" onClick={() => act(() => call('dismiss', { stormId: storm.stormId, what: 'cascade' }))}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ S8: history and report
+interface HistoryRow {
+  stormId: string;
+  serviceKey: string;
+  t0Ms: number;
+  phase: string;
+  peakV: number;
+  isDemo: boolean;
+  folded: number;
+  parentKey: string | null;
+}
+interface Report {
+  storm: Storm;
+  fold: { approvedMs: number | null; finishedMs: number | null; durationMs: number | null; total: number; done: number; skipped: number; failed: number; status: string }[];
+  cascade: { status: string; done: number; skipped: number; failed: number } | null;
+  refusals: Record<string, number>;
+  skips: Record<string, number>;
+  estimate: { label: string; minutesPerRequest: number; minutes: number };
+}
+
+function HistoryTab() {
+  const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    call<{ history: HistoryRow[] }>('getReport', {})
+      .then((r) => setRows(r.history))
+      .catch((e: unknown) => setErr(errText(e)));
+  }, []);
+  if (err) return <p className="fg-alert">{err}</p>;
+  if (!rows) return <p className="muted">Loading…</p>;
+  if (!rows.length) return <p>No storms yet.</p>;
+  return (
+    <section>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Request type</th>
+            <th>Peak</th>
+            <th>Folded</th>
+            <th>State</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.stormId}>
+              <td>{new Date(r.t0Ms).toLocaleString()}</td>
+              <td>
+                {service(r.serviceKey)}
+                {r.isDemo ? ' (demo)' : ''}
+              </td>
+              <td>{r.peakV}</td>
+              <td>{r.folded}</td>
+              <td>{r.phase.toLowerCase()}</td>
+              <td>
+                <button className="link" onClick={() => setOpen(open === r.stormId ? null : r.stormId)}>
+                  {open === r.stormId ? 'Hide' : 'Report'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {open && <ReportView stormId={open} />}
+    </section>
+  );
+}
+
+function ReportView({ stormId }: { stormId: string }) {
+  const [r, setR] = useState<Report | null>(null);
+  useEffect(() => {
+    call<{ report: Report }>('getReport', { stormId }).then((x) => setR(x.report));
+  }, [stormId]);
+  if (!r) return <p className="muted">Loading report…</p>;
+  const secs = (ms: number | null) => (ms === null ? '—' : `${Math.round(ms / 1000)} s`);
+  return (
+    <div className="report">
+      <h3>Storm report</h3>
+      <ul>
+        <li>Detected {new Date(r.storm.detectedMs).toLocaleString()} (started {hhmmss(r.storm.t0Ms)})</li>
+        {r.fold.map((f, i) => (
+          <li key={i}>
+            Fold {i + 1}: {f.done} folded, {f.skipped} skipped, {f.failed} failed · approve → done in {secs(f.durationMs)} (measured)
+          </li>
+        ))}
+        {r.cascade && (
+          <li>
+            Close: {r.cascade.done} closed, {r.cascade.skipped} left open, {r.cascade.failed} failed ({r.cascade.status.toLowerCase()})
+          </li>
+        )}
+        <li>
+          Refused by reason:{' '}
+          {Object.entries(r.refusals)
+            .map(([k, n]) => `${k.toLowerCase().replace('_', ' ')} ${n}`)
+            .join(' · ') || 'none'}
+        </li>
+      </ul>
+      <p>
+        <strong>Agent time saved (estimate): {r.estimate.minutes} min</strong> — {r.estimate.label}. Change the per-request minutes in Settings.
+      </p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ settings
+interface Settings {
+  windowMin: number;
+  kMult: number;
+  nMin: number;
+  sFold: number;
+  sFoldFloor: number;
+  minutesPerRequest: number;
+  linkTypeName: string;
+  pendingTransition: string | null;
+  doneTransition: string | null;
+  parentIssueTypeId: string | null;
+}
+
+function SettingsTab() {
+  const [s, setS] = useState<Settings | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    call<Settings>('getSettings')
+      .then(setS)
+      .catch((e: unknown) => setMsg(errText(e)));
+  }, []);
+  if (!s) return <p className="muted">{msg ?? 'Loading…'}</p>;
+  const num = (k: keyof Settings, label: string, step = 1) => (
+    <label>
+      {label} <input type="number" step={step} value={Number(s[k])} onChange={(e) => setS({ ...s, [k]: Number(e.target.value) })} />
+    </label>
+  );
+  const text = (k: keyof Settings, label: string) => (
+    <label>
+      {label} <input value={(s[k] as string | null) ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value || null })} />
+    </label>
+  );
+  const save = () =>
+    call<Settings>('saveSettings', {
+      windowMin: s.windowMin,
+      kMult: s.kMult,
+      nMin: s.nMin,
+      sFold: s.sFold,
+      minutesPerRequest: s.minutesPerRequest,
+      linkTypeName: s.linkTypeName,
+      pendingTransition: s.pendingTransition,
+      doneTransition: s.doneTransition,
+      parentIssueTypeId: s.parentIssueTypeId,
+    })
+      .then((x) => (setS(x), setMsg('Saved.')))
+      .catch((e: unknown) => setMsg(errText(e)));
+  return (
+    <section className="settings">
+      {num('windowMin', 'Storm window (minutes)')}
+      {num('kMult', 'Storm at k × normal, k =')}
+      {num('nMin', 'Never below (requests)')}
+      {num('sFold', `Default similarity threshold (floor ${s.sFoldFloor})`, 0.01)}
+      {num('minutesPerRequest', 'Minutes an agent spends per request (for the time-saved estimate)')}
+      {text('linkTypeName', 'Link type')}
+      {text('pendingTransition', '"Waiting on incident" transition name (empty = leave status)')}
+      {text('doneTransition', 'Close transition name (empty = first into Done)')}
+      {text('parentIssueTypeId', 'Issue type id for the internal incident')}
+      <div className="actions">
+        <button className="primary" onClick={save}>
+          Save
+        </button>
+        {msg && <span className="muted">{msg}</span>}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ diagnostics (FLOODGATE_DIAGNOSTICS=on only)
 interface Step {
   step: string;
   ok: boolean;
   ms: number;
   detail: string;
-}
-
-const POLL_MS = 15_000;
-
-/** Resolver calls return the resolver's own object (no metadata wrapper for these keys). */
-const call = <T,>(key: string, payload?: Record<string, unknown>) => invoke(key, payload) as Promise<T>;
-
-export function App() {
-  const [state, setState] = useState<State | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      call<State>('getState')
-        .then((s) => alive && (setState(s), setError(null)))
-        .catch((e: unknown) => alive && setError(String(e)));
-    load();
-    const t = setInterval(load, POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, []);
-
-  return (
-    <main style={{ fontFamily: 'var(--ds-font-family-body, system-ui)', padding: 24, maxWidth: 960 }}>
-      <h1 style={{ margin: '0 0 4px' }}>Floodgate</h1>
-      <p style={{ margin: '0 0 24px', color: 'var(--ds-text-subtle, #44546f)' }}>
-        Storm watch for {state?.project.key ?? 'this project'} · requests per request type over the last {state?.windowMin ?? 15} minutes.
-      </p>
-      {error && <p role="alert">Could not load: {error}</p>}
-      {state && state.services.length === 0 && <p>No requests in the window. No storm.</p>}
-      {state && state.services.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th align="left">Request type</th>
-              <th align="right">Last {state.windowMin} min</th>
-              <th align="right">Storm at</th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.services.map((s) => (
-              <tr key={s.serviceKey}>
-                <td>{s.serviceKey}</td>
-                <td align="right">{s.count}</td>
-                <td align="right">{s.threshold}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <Diagnostics />
-    </main>
-  );
 }
 
 /** Project-admin diagnostics: runs the Forge/JSM spike against one request and shows each step's result. */
@@ -92,7 +745,7 @@ function Diagnostics() {
       setProbeId(r.probeId);
       setSteps(r.steps);
     } catch (e) {
-      setErr(String(e));
+      setErr(errText(e));
     } finally {
       setBusy(false);
     }
@@ -104,7 +757,7 @@ function Diagnostics() {
   };
 
   return (
-    <details style={{ marginTop: 32 }}>
+    <details className="diag">
       <summary>Diagnostics (project admins)</summary>
       <p>Runs each Floodgate API call once against a test request: it creates one internal parent issue, one link and one public test comment.</p>
       <label>
@@ -119,7 +772,7 @@ function Diagnostics() {
       {probeId && <button onClick={refresh}>Refresh (async + trigger rows)</button>}
       {err && <p role="alert">{err}</p>}
       {steps && (
-        <table>
+        <table className="table">
           <tbody>
             {steps.map((s) => (
               <tr key={s.step}>

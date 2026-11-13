@@ -133,6 +133,10 @@ describe('the whole lifecycle through the app layer', () => {
     expect(total).toBe(14);
     await h.drain();
     expect((await h.store.getJob(jobId))!.status).toBe('DONE');
+    const log = await app.jobLog(deps, viewer(['BROWSE_PROJECTS']), { jobId });
+    expect(log.items).toHaveLength(14);
+    expect(log.items.every((i) => i.step === 'DONE')).toBe(true);
+    await expect(app.jobLog(deps, viewer(ALL, { projectId: '20000', projectKey: 'OPS' }), { jobId })).rejects.toBeInstanceOf(app.NotFound);
     expect(h.jira.writes.some((w) => w.key === 'SUP-650' || w.key === 'SUP-651')).toBe(false);
 
     const parentKey = (await h.store.getStorm(s.stormId))!.parentKey!;

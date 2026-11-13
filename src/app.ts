@@ -242,6 +242,17 @@ export async function jobControl(deps: AppDeps, v: Viewer, input: { jobId?: unkn
   }
 }
 
+/** The keeper's log: one line per request of a job, in key order, with its step and any skip reason or error. */
+export async function jobLog(deps: AppDeps, v: Viewer, input: { jobId?: unknown }) {
+  await require(v, ['BROWSE_PROJECTS']);
+  const j = await jobIn(deps.store, v, input.jobId);
+  const items = await deps.store.items(j.jobId);
+  return {
+    job: jobView(j),
+    items: items.map((i) => ({ key: i.issueKey, step: i.step, skipReason: i.skipReason, error: i.lastError, attempts: i.attempts, atMs: i.updatedMs })),
+  };
+}
+
 export async function resolve(deps: AppDeps, v: Viewer, input: { stormId?: unknown; fixNote?: unknown }) {
   await requireAgent(v);
   const s = await stormIn(deps.store, v, input.stormId);

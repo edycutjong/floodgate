@@ -1,0 +1,80 @@
+/* Floodgate queue page. Palette and type from the UI spec; ADS tokens first so the page follows the host theme. */
+:root {
+  --bg: var(--ds-surface, #ffffff);
+  --sunken: var(--ds-surface-sunken, #f7f8f9);
+  --ink: var(--ds-text, #172b4d);
+  --muted: var(--ds-text-subtle, #626f86);
+  --level: #388bff;
+  --before: #c9372c;
+  --after: #1f845a;
+  --refused: #a54800;
+  --rule: var(--ds-border, #dcdfe4);
+  --font-display: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  --font-body: var(--ds-font-family-body, 'Atlassian Sans', ui-sans-serif, -apple-system, 'Segoe UI', sans-serif);
+  --font-data: var(--ds-font-family-code, 'Atlassian Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace);
+}
+.fg { font: 14px/1.45 var(--font-body); color: var(--ink); background: var(--bg); padding: 16px 24px 48px; max-width: 1100px; }
+.fg h1 { font: 600 20px/1.2 var(--font-body); margin: 0; }
+.fg h2, .fg h3 { font-weight: 600; margin: 16px 0 8px; }
+.fg h3 { font-size: 16px; }
+.fg h4 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); }
+.fg code { font: 13px var(--font-data); }
+.fg-head { display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; margin-bottom: 16px; }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 8px; font: inherit; color: var(--muted); cursor: pointer; }
+.tab.on { color: var(--ink); border-bottom-color: var(--level); }
+.muted { color: var(--muted); }
+.fg-alert { color: var(--before); }
+.plate { display: inline-block; font: 700 14px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 8px; border: 2px solid currentColor; border-radius: 2px; }
+.plate.storm { color: var(--before); }
+.plate.after { color: var(--after); }
+.plate.watch { color: var(--muted); }
+.plate.demo { color: var(--muted); font-size: 13px; }
+.gauges { display: grid; gap: 8px; margin: 12px 0 20px; }
+.gauge { display: grid; grid-template-columns: 180px 1fr 80px; align-items: center; gap: 12px; }
+.gauge.big { grid-template-columns: 180px 1fr 100px; }
+.gauge.big .gauge-channel { height: 28px; }
+.gauge-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gauge-channel { position: relative; height: 14px; background: var(--sunken); border: 1px solid var(--rule); border-radius: 2px; }
+.gauge-level { position: absolute; inset: 0 auto 0 0; background: var(--level); transition: width 400ms ease-out; }
+.gauge-line { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--before); }
+.gauge-num { font: 600 13px var(--font-display); font-variant-numeric: tabular-nums; text-align: right; }
+.gauge-num.storm { color: var(--before); }
+.storm { border: 1px solid var(--rule); border-radius: 4px; padding: 12px 16px; margin: 16px 0; }
+.storm-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.banner { font: 600 18px var(--font-display); }
+.headline { font: 700 40px/1.1 var(--font-display); font-variant-numeric: tabular-nums; margin: 8px 0; }
+.after-ink { color: var(--after); }
+.refused-ink { color: var(--refused); }
+.stamp { display: inline-block; font: 600 12px var(--font-body); color: var(--refused); border: 1px solid var(--refused); border-radius: 2px; padding: 1px 6px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 800px) { .cols { grid-template-columns: 1fr; } .gauge { grid-template-columns: 120px 1fr 64px; } }
+.rows { list-style: none; padding: 0; margin: 0; }
+.rows li { padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.sum { display: inline-block; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.slider { display: grid; gap: 4px; margin: 12px 0; max-width: 520px; }
+.sigma label { margin-right: 12px; }
+.composer textarea, .dialog textarea, .proposal textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--rule); border-radius: 3px; box-sizing: border-box; }
+.portal-card { margin-top: 8px; padding: 12px; background: var(--sunken); border-radius: 3px; }
+.actions { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+button { font: inherit; cursor: pointer; border-radius: 3px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); transition: background 120ms, border-color 120ms; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--level); outline-offset: 2px; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary { background: var(--ds-background-brand-bold, #0c66e4); border-color: transparent; color: var(--ds-text-inverse, #fff); }
+button.primary:hover:not(:disabled) { background: var(--ds-background-brand-bold-hovered, #0055cc); }
+button.subtle { border-color: transparent; color: var(--muted); }
+button.link { border: 0; padding: 0 4px; color: var(--ds-link, #0c66e4); background: none; }
+.dialog, .proposal { border: 1px solid var(--rule); border-left: 3px solid var(--level); padding: 12px 16px; margin: 12px 0; background: var(--bg); }
+.dialog blockquote { margin: 8px 0; padding: 8px 12px; background: var(--sunken); }
+.log { margin: 12px 0; }
+.bar { height: 6px; background: var(--sunken); margin-top: 6px; border-radius: 3px; overflow: hidden; }
+.bar div { height: 100%; background: var(--after); transition: width 300ms ease-out; }
+.log-lines { list-style: none; padding: 8px 0 0; margin: 0; max-height: 240px; overflow: auto; font: 13px var(--font-data); }
+.log-lines li { padding: 2px 0; border-bottom: 1px solid var(--rule); }
+.table { border-collapse: collapse; width: 100%; }
+.table th, .table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+.settings { display: grid; gap: 10px; max-width: 560px; }
+.settings label { display: grid; gap: 4px; }
+.settings input { font: inherit; padding: 6px; border: 1px solid var(--rule); border-radius: 3px; }
+.diag { margin-top: 40px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .gauge-level, .bar div, button { transition: none; } }

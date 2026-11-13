@@ -85,6 +85,7 @@ resolver.define('approveFold', async ({ payload, context }) => {
   });
 });
 resolver.define('jobControl', async ({ payload, context }) => app.jobControl(deps(), viewerOf(context), payload as P));
+resolver.define('jobLog', async ({ payload, context }) => app.jobLog(deps(), viewerOf(context), payload as P));
 resolver.define('resolveIncident', async ({ payload, context }) => app.resolve(deps(), viewerOf(context), payload as P));
 resolver.define('dismiss', async ({ payload, context }) => app.dismiss(deps(), viewerOf(context), payload as P));
 resolver.define('getReport', async ({ payload, context }) => app.report(deps(), viewerOf(context), (payload ?? {}) as P));
