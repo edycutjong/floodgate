@@ -1,0 +1,1138 @@
+{
+ "generatedBy": "npm run sim",
+ "scorer": {
+  "sFold": 0.22,
+  "sNear": 0.2,
+  "sFoldFloor": 0.22,
+  "sTextMin": 0.16
+ },
+ "storm": {
+  "windowMs": 900000,
+  "k": 5,
+  "nMin": 12,
+  "baselineFloor": 0.5
+ },
+ "serviceNames": {
+  "login": "Login & SSO",
+  "billing": "Billing",
+  "invoices": "Invoices & PDF export",
+  "integrations": "Integrations",
+  "general": "General question"
+ },
+ "runs": [
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 5,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 134.9,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 36,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 5,
+    "bg": "bg24",
+    "noCode": true
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 134.9,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 36,
+   "universe": 186,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 137,
+   "counts": {
+    "FOLD": 137,
+    "SERVICE": 1,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 38,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.8059,
+   "membersFolded": 137,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 0,
+   "minMemberScore": 0.031,
+   "p5MemberScore": 0.144,
+   "maxDecoyScore": 0.085,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.031
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.085
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.075
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.015
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 1,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 137,
+     "fp": 0,
+     "fn": 33,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 137,
+     "fp": 0,
+     "fn": 36,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 5,
+    "bg": "bg0",
+    "noCode": false
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 151.1,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 10,
+   "t0SecVsPhase2": 26.2,
+   "universe": 183,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 162,
+   "counts": {
+    "FOLD": 162,
+    "SERVICE": 2,
+    "BEFORE_STORM": 3,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 13,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9529,
+   "membersFolded": 162,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 5,
+   "trapsFolded": 1,
+   "minMemberScore": 0.035,
+   "p5MemberScore": 0.237,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.176
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.04
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.107
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 11
+    },
+    "scorerOnly": {
+     "tp": 162,
+     "fp": 0,
+     "fn": 8,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 162,
+     "fp": 0,
+     "fn": 11,
+     "tn": 16
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "billing": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 5,
+    "bg": "bg200",
+    "noCode": false
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 134.9,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 36,
+   "universe": 194,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 14,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 3,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 134.9,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 36,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "other": 5,
+    "billing": 7
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 1,
+    "mapping": 2,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 900,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 134.9,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 36,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "other": 8
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 5,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 13.5,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 3.6,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 5,
+    "bg": "bg24",
+    "noCode": true
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 13.5,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 3.6,
+   "universe": 186,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 137,
+   "counts": {
+    "FOLD": 137,
+    "SERVICE": 1,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 38,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.8059,
+   "membersFolded": 137,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 0,
+   "minMemberScore": 0.031,
+   "p5MemberScore": 0.144,
+   "maxDecoyScore": 0.085,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.031
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.085
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.075
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.015
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 1,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 137,
+     "fp": 0,
+     "fn": 33,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 137,
+     "fp": 0,
+     "fn": 36,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 5,
+    "bg": "bg0",
+    "noCode": false
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 15.1,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 10,
+   "t0SecVsPhase2": 2.6,
+   "universe": 183,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 162,
+   "counts": {
+    "FOLD": 162,
+    "SERVICE": 2,
+    "BEFORE_STORM": 3,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 13,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9529,
+   "membersFolded": 162,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 5,
+   "trapsFolded": 1,
+   "minMemberScore": 0.035,
+   "p5MemberScore": 0.237,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.176
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.04
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.107
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 11
+    },
+    "scorerOnly": {
+     "tp": 162,
+     "fp": 0,
+     "fn": 8,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 162,
+     "fp": 0,
+     "fn": 11,
+     "tn": 16
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "billing": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 5,
+    "bg": "bg200",
+    "noCode": false
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 13.5,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 3.6,
+   "universe": 194,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 14,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "integrations": 3,
+    "billing": 4,
+    "general": 3,
+    "invoices": 3
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 3,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 13.5,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 3.6,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "other": 5,
+    "billing": 7
+   }
+  },
+  {
+   "set": "A",
+   "mode": {
+    "c": 10,
+    "mapping": 2,
+    "bg": "bg24",
+    "noCode": false
+   },
+   "windowSec": 90,
+   "threshold": 12,
+   "baseline": 0.5,
+   "detectSecIntoPhase2": 13.5,
+   "loginArrivalsAtDetect": 12,
+   "stormMembersAtDetect": 11,
+   "t0SecVsPhase2": 3.6,
+   "universe": 187,
+   "otherServiceDecoysInUniverse": 0,
+   "gatePass": 175,
+   "folded": 164,
+   "counts": {
+    "FOLD": 164,
+    "SERVICE": 2,
+    "BEFORE_STORM": 7,
+    "CLOSED": 1,
+    "LINKED": 2,
+    "OPTED_OUT": 0,
+    "NOT_CUSTOMER": 0,
+    "NOT_SIMILAR": 11,
+    "EXCLUDED": 0
+   },
+   "recall170": 0.9647,
+   "membersFolded": 164,
+   "falseFolds": 0,
+   "falseFoldKinds": [],
+   "trueMembersRefusedBeforeStorm": 0,
+   "terseFolded": 4,
+   "trapsFolded": 4,
+   "minMemberScore": 0.021,
+   "p5MemberScore": 0.268,
+   "maxDecoyScore": 0.185,
+   "decoyScores": [
+    {
+     "kind": "decoy_token",
+     "s": 0.185
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.08
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0.046
+    },
+    {
+     "kind": "decoy_token",
+     "s": 0.172
+    },
+    {
+     "kind": "decoy_howto",
+     "s": 0
+    }
+   ],
+   "billingTicked": {
+    "misfiledFolded": 2,
+    "otherServiceDecoysFolded": 0,
+    "falseFolds": 0
+   },
+   "confusion": {
+    "gateOnly": {
+     "tp": 170,
+     "fp": 5,
+     "fn": 3,
+     "tn": 35
+    },
+    "scorerOnly": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 6,
+     "tn": 5
+    },
+    "combined": {
+     "tp": 164,
+     "fp": 0,
+     "fn": 9,
+     "tn": 40
+    }
+   },
+   "nonStormTypePeakVelocity": {
+    "other": 8
+   }
+  }
+ ]
+}
