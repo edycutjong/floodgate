@@ -11,6 +11,7 @@ import {
   type Job,
   type JobStatus,
   type PreviewSnapshot,
+  type ItemStep,
   type ProjectConfig,
   type RefusalRow,
   type Suggestion,
@@ -178,6 +179,14 @@ export class MemoryStore implements Store {
     Object.assign(j, clone(patch));
     return true;
   }
+  async staleApprovals(beforeMs: number) {
+    return [...this.jobs.values()]
+      .filter((j) => j.kind === 'FOLD' && j.status === 'PROPOSED' && j.proposedBy === 'ui' && j.heartbeatMs !== null && j.heartbeatMs < beforeMs)
+      .map(clone);
+  }
+  async unclaimJob(jobId: string) {
+    for (const [k, v] of this.claims) if (v === jobId) this.claims.delete(k);
+  }
   async liveJobs() {
     return [...this.jobs.values()].filter((j) => ['APPROVED', 'RUNNING', 'PAUSED'].includes(j.status)).map(clone);
   }
@@ -201,6 +210,12 @@ export class MemoryStore implements Store {
   async updateItem(jobId: string, key: string, patch: Partial<Item>) {
     const i = this.itemRows.get(this.ik(jobId, key));
     if (i) Object.assign(i, clone(patch));
+  }
+  async updateItemIf(jobId: string, key: string, patch: Partial<Item>, whereSteps: readonly ItemStep[]) {
+    const i = this.itemRows.get(this.ik(jobId, key));
+    if (!i || !whereSteps.includes(i.step)) return false;
+    Object.assign(i, clone(patch));
+    return true;
   }
 
   async claim(jobId: string, keys: readonly string[]) {

@@ -282,7 +282,13 @@ export interface Store {
   items(jobId: string): Promise<Item[]>;
   /** The next item not in a terminal step, by key (no cursor, so a crash can never skip a PENDING item). */
   nextItem(jobId: string, excludeKeys?: readonly string[]): Promise<Item | null>;
+  /** FOLD jobs an approval started (PROPOSED, proposedBy ui) whose row is older than `beforeMs`: abandoned approvals. */
+  staleApprovals(beforeMs: number): Promise<Job[]>;
+  /** Releases every claim a job holds (its items may never have been written). */
+  unclaimJob(jobId: string): Promise<void>;
   updateItem(jobId: string, issueKey: string, patch: Partial<Item>): Promise<void>;
+  /** Conditional item update; true if the row matched with its step in `whereSteps`. */
+  updateItemIf(jobId: string, issueKey: string, patch: Partial<Item>, whereSteps: readonly ItemStep[]): Promise<boolean>;
 
   /** A request belongs to one fold job only. Returns the keys this job won. */
   claim(jobId: string, keys: readonly string[]): Promise<string[]>;

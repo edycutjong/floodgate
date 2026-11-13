@@ -12,6 +12,7 @@ import type {
   ArrivalRow,
   AuditEvent,
   Item,
+  ItemStep,
   Job,
   JobStatus,
   PreviewSnapshot,
@@ -359,6 +360,13 @@ export class SqlStore implements Store {
     ]);
     return a === 1;
   }
+  async staleApprovals(beforeMs: number) {
+    const r = await this.db.query(`SELECT * FROM fold_job WHERE kind = 'FOLD' AND status = 'PROPOSED' AND proposed_by = 'ui' AND heartbeat_ms IS NOT NULL AND heartbeat_ms < ?`, [beforeMs]);
+    return r.map((x) => fromRow<Job>(x, JOB_COLS));
+  }
+  async unclaimJob(jobId: string) {
+    await this.db.update(`DELETE FROM folded_request WHERE job_id = ?`, [jobId]);
+  }
   async liveJobs() {
     const r = await this.db.query(`SELECT * FROM fold_job WHERE status IN ('APPROVED', 'RUNNING', 'PAUSED')`);
     return r.map((x) => fromRow<Job>(x, JOB_COLS));
@@ -389,6 +397,12 @@ export class SqlStore implements Store {
     const set = setClause(patch, ITEM_COLS);
     if (!set.sql) return;
     await this.db.update(`UPDATE fold_item SET ${set.sql} WHERE job_id = ? AND issue_key = ?`, [...set.params, jobId, key]);
+  }
+  async updateItemIf(jobId: string, key: string, patch: Partial<Item>, whereSteps: readonly ItemStep[]) {
+    const set = setClause(patch, ITEM_COLS);
+    if (!set.sql || !whereSteps.length) return false;
+    const a = await this.db.update(`UPDATE fold_item SET ${set.sql} WHERE job_id = ? AND issue_key = ? AND step IN (${qs(whereSteps.length)})`, [...set.params, jobId, key, ...whereSteps]);
+    return a === 1;
   }
 
   async claim(jobId: string, keys: readonly string[]) {

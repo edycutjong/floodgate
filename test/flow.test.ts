@@ -215,6 +215,14 @@ describe('preview and Approve', () => {
     expect((await h.store.jobsForStorm(storm.stormId)).filter((j) => j.kind === 'FOLD' && j.approvedBy)).toHaveLength(1);
   });
 
+  it('Approve before onboarding chose the parent issue type is refused before any claim (a2a r03)', async () => {
+    const { h, p } = await stormWithDecoys();
+    await h.store.upsertConfig({ ...h.cfg, parentIssueTypeId: null });
+    const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
+    await expect(approveFold(h.deps, { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' })).rejects.toThrow(/onboarding/);
+    expect(await h.store.claimedBy(fold)).toEqual({});
+  });
+
   it('a proposal whose approval fails is open again, holds nothing, and can be approved', async () => {
     const { h, storm, p } = await stormWithDecoys();
     const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);

@@ -160,7 +160,7 @@ describe('the whole lifecycle through the app layer', () => {
 });
 
 describe('janitor and settings', () => {
-  it('revives an approved job nobody ran and a running job with a stale heartbeat; leaves paused, waiting and fresh jobs', async () => {
+  it('revives an approved job nobody ran, a running job with a stale heartbeat and an automatic pause whose event was lost; leaves lead-paused, waiting and fresh jobs', async () => {
     const h = await harness();
     const { deps } = world(h);
     await h.store.insertStorm(storm({ stormId: 'st-1' }));
@@ -168,9 +168,28 @@ describe('janitor and settings', () => {
     await h.store.insertJob(job({ jobId: 'j-lost', status: 'APPROVED', approvedBy: 'lead', approvedMs: now - 5 * 60_000, fingerprint: 'a' }));
     await h.store.insertJob(job({ jobId: 'j-dead', status: 'RUNNING', approvedBy: 'lead', approvedMs: now - 9e5, heartbeatMs: now - 5 * 60_000, fingerprint: 'b' }));
     await h.store.insertJob(job({ jobId: 'j-fresh', status: 'RUNNING', approvedBy: 'lead', approvedMs: now - 9e5, heartbeatMs: now - 10_000, fingerprint: 'c' }));
-    await h.store.insertJob(job({ jobId: 'j-paused', status: 'PAUSED', approvedBy: 'lead', approvedMs: now - 9e5, fingerprint: 'd' }));
+    await h.store.insertJob(job({ jobId: 'j-paused', status: 'PAUSED', approvedBy: 'lead', approvedMs: now - 9e5, pausedBy: 'lead', fingerprint: 'd' }));
+    await h.store.insertJob(job({ jobId: 'j-429', status: 'PAUSED', approvedBy: 'lead', approvedMs: now - 9e5, heartbeatMs: now - 5 * 60_000, resumeAtMs: now - 60_000, fingerprint: 'f' }));
+    await h.store.insertJob(job({ jobId: 'j-429-wait', status: 'PAUSED', approvedBy: 'lead', approvedMs: now - 9e5, heartbeatMs: now - 5 * 60_000, resumeAtMs: now + 60_000, fingerprint: 'g' }));
     await h.store.insertJob(job({ jobId: 'j-wait', status: 'RUNNING', approvedBy: 'lead', approvedMs: now - 9e5, heartbeatMs: now - 5 * 60_000, resumeAtMs: now + 30_000, fingerprint: 'e' }));
-    expect((await app.janitor(deps)).sort()).toEqual(['j-dead', 'j-lost']);
+    expect((await app.janitor(deps)).sort()).toEqual(['j-429', 'j-dead', 'j-lost']);
+  });
+
+  it('clears an approval that was killed mid-way: its row is retired and its claims are free again; a fresh one is left alone', async () => {
+    const h = await harness();
+    const { deps } = world(h);
+    await h.store.insertStorm(storm({ stormId: 'st-1' }));
+    const now = h.clock.now;
+    await h.store.insertJob(job({ jobId: 'j-killed', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: now - 11 * 60_000, fingerprint: 'k' }));
+    await h.store.insertJob(job({ jobId: 'j-inflight', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: now - 5_000, fingerprint: 'i' }));
+    await h.store.insertJob(job({ jobId: 'rovo-1', status: 'PROPOSED', proposedBy: 'rovo', heartbeatMs: null, fingerprint: 'r' }));
+    await h.store.claim('j-killed', ['SUP-1', 'SUP-2']);
+    await h.store.claim('j-inflight', ['SUP-3']);
+    await app.janitor(deps);
+    expect((await h.store.getJob('j-killed'))!.status).toBe('SUPERSEDED');
+    expect((await h.store.getJob('j-inflight'))!.status).toBe('PROPOSED');
+    expect((await h.store.getJob('rovo-1'))!.status).toBe('PROPOSED');
+    expect(await h.store.claimedBy(['SUP-1', 'SUP-2', 'SUP-3'])).toEqual({ 'SUP-3': 'j-inflight' });
   });
 
   it('settings: thresholds below the validated floor, k < 2 and N_min < 5 are rejected; minutes per request is editable (D7)', async () => {

@@ -51,6 +51,7 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   const jobs = await store.jobsForStorm(storm.stormId);
   if (jobs.some((j) => j.kind === 'CASCADE' && j.approvedBy && j.status !== 'DISMISSED'))
     throw new ApproveError('A close is approved for this storm: requests that arrived after the fix are not folded');
+  if (!cfg.parentIssueTypeId) throw new ApproveError('Finish the onboarding checks first: no issue type is chosen for the internal incident, so nothing could be linked');
   if (!(input.sFold >= cfg.sFoldFloor)) throw new ApproveError(`The threshold cannot go below the validated floor ${cfg.sFoldFloor.toFixed(2)}`);
 
   const fold = foldFromSnapshot(snap, input.sFold);
@@ -104,27 +105,25 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   const accepted = proposal ? proposal.jobId : null;
   if (accepted && !(await store.updateJob(accepted, { status: 'ACCEPTED' }, ['PROPOSED'])))
     throw new ApproveError('This proposal was already decided or replaced: review the storm again');
+  // The job row is written BEFORE any claim, stamped with heartbeatMs = now: an approval killed mid-way (a timeout
+  // never reaches the catch below) leaves a PROPOSED row the janitor finds and clears, releasing its claims.
   const jobId = randomUUID();
+  const j: Job = {
+    jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fingerprint([jobId], reply), status: 'PROPOSED', proposedBy: 'ui', approvedBy: null,
+    approvedMs: null, replyCanonical: reply, heartbeatMs: now(), pausedBy: null, startedMs: null, finishedMs: null, nTotal: gatePassed.length, nDone: 0,
+    nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
+  };
+  if (!(await store.insertJob(j))) {
+    if (accepted) await store.updateJob(accepted, { status: 'PROPOSED' }, ['ACCEPTED']);
+    throw new ApproveError('Could not record the fold job: approve again');
+  }
   let won: string[];
   try {
+    // Exclusivity is the claim: a request belongs to one fold job (a double click's second claim wins nothing).
     won = await store.claim(jobId, gatePassed);
     for (const k of gatePassed) if (!won.includes(k)) dropped.push({ key: k, reason: 'already in another fold' });
     if (!won.length) throw new ApproveError('Every request in this set is already folded or no longer passes the gate');
-
-    const fp = fingerprint(won, reply);
-    const j: Job = {
-      jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
-      replyCanonical: reply, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: won.length, nDone: 0, nSkipped: 0,
-      nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
-    };
-    if (!(await store.insertJob(j))) {
-      // Same storm + same set + same reply is taken by an earlier job. We hold every claim in `won`, so that job holds
-      // none of these keys: it is a failed, cancelled or abandoned attempt (a live fold still holds its keys, and our
-      // claim would have lost). Free its fingerprint and record ours; never hand back a job that will not run.
-      const prior = (await store.jobsForStorm(storm.stormId)).find((x) => x.kind === 'FOLD' && x.fingerprint === fp);
-      const freed = prior && (await store.updateJob(prior.jobId, { fingerprint: `void|${prior.jobId}`, ...(prior.status === 'PROPOSED' ? { status: 'SUPERSEDED' as const } : {}) }, [prior.status]));
-      if (!freed || !(await store.insertJob(j))) throw new ApproveError('Could not record the fold job: approve again');
-    }
+    await store.updateJob(jobId, { fingerprint: fingerprint(won, `${jobId}|${reply}`), nTotal: won.length }, ['PROPOSED']);
     const items: Item[] = won.map((k) => ({
       jobId, issueKey: k, orgIds: rowBy.get(k)?.orgIds ?? [], step: 'PENDING', postStatus: null, postUpdatedMs: null, skipReason: null,
       attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, updatedMs: now(),
@@ -173,18 +172,21 @@ export async function resumeJob(deps: Pick<ApproveDeps, 'store' | 'push'>, jobId
   return ok;
 }
 
-/** Cancels items with nothing written yet and frees their claims; partly written items are finished, then the job ends. */
+/** Cancels items with nothing written yet; partly written items are finished, then the job ends and frees the claims. */
 export async function cancelRemaining(deps: Pick<ApproveDeps, 'store' | 'push'>, jobId: string, accountId: string, nowMs: number): Promise<number> {
   const { store } = deps;
   const job = await store.getJob(jobId);
   if (!job || !['APPROVED', 'RUNNING', 'PAUSED'].includes(job.status)) return 0;
-  const pending = (await store.items(jobId)).filter((i) => i.step === 'PENDING');
-  for (const i of pending) await store.updateItem(jobId, i.issueKey, { step: 'CANCELLED', updatedMs: nowMs });
-  await store.unclaim(jobId, pending.map((i) => i.issueKey));
+  // Only rows still PENDING flip (a row the worker just advanced is partly written and finishes). Claims are NOT
+  // released here: a worker may be mid-write on a row it read as PENDING. The lease-holding worker releases the
+  // CANCELLED rows itself when the job finalizes, so no other fold can claim a request this one is still writing.
+  let n = 0;
+  for (const i of (await store.items(jobId)).filter((x) => x.step === 'PENDING'))
+    if (await store.updateItemIf(jobId, i.issueKey, { step: 'CANCELLED', updatedMs: nowMs }, ['PENDING'])) n++;
   await store.updateJob(jobId, { pausedBy: null });
-  await store.audit({ atMs: nowMs, actor: accountId, action: 'CANCEL_REMAINING', stormId: job.stormId, detail: `${pending.length} not written` });
+  await store.audit({ atMs: nowMs, actor: accountId, action: 'CANCEL_REMAINING', stormId: job.stormId, detail: `${n} not written` });
   await deps.push({ jobId }, 0);
-  return pending.length;
+  return n;
 }
 
 /** FAILED items go back to PENDING; every step re-checks before writing, so nothing is posted twice. */

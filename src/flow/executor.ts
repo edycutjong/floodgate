@@ -61,10 +61,16 @@ export interface RunResult {
 
 class LostLease extends Error {}
 class Backoff extends Error {
-  constructor(readonly sec: number) {
-    super(`429: retry after ${sec}s`);
+  readonly sec: number;
+  /** Any delay that is not a finite positive number (an unparsed Retry-After) becomes 10 s; at most 900 s (Async Events). */
+  constructor(sec: number | null | undefined) {
+    const s = typeof sec === 'number' && Number.isFinite(sec) && sec > 0 ? Math.min(Math.ceil(sec), 900) : 10;
+    super(`429: retry after ${s}s`);
+    this.sec = s;
   }
 }
+/** Reads that stay transiently unavailable back the job off this many times per item before the item fails. */
+export const READ_BACKOFFS = 3;
 
 export const parentLabel = (stormId: string) => `floodgate-storm-${stormId.slice(0, 8)}`;
 
@@ -128,7 +134,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       try {
         return await fn();
       } catch (e) {
-        if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec ?? 10);
+        if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec);
         if (e instanceof JiraError && e.outcome === 'RETRY' && attempt < 2) {
           await sleep(1000 * (attempt + 1));
           continue;
@@ -217,7 +223,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     }
     // Only HELD_UNKNOWN items remain: come back when the earliest settles.
     const items = await store.items(jobId);
-    const until = Math.min(...items.filter((i) => i.step === 'HELD_UNKNOWN').map((i) => (i.unknownAtMs ?? now()) + UNKNOWN_SETTLE_MS));
+    const until = Math.min(now() + UNKNOWN_SETTLE_MS, ...items.filter((i) => i.step === 'HELD_UNKNOWN').map((i) => (i.unknownAtMs ?? now()) + UNKNOWN_SETTLE_MS));
     const delaySec = Math.max(1, Math.ceil((until - now()) / 1000));
     await refreshCounts();
     await store.updateJob(jobId, { resumeAtMs: until });
@@ -252,6 +258,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     await refreshCounts();
     const j = (await store.getJob(jobId))!;
     const status = j.nFailed > 0 ? 'PARTIAL' : 'DONE';
+    // A fold row that ended with nothing written (cancelled, or skipped before its link) gives its request back:
+    // otherwise it would read "already in another fold" forever. Released here, under the lease, after every write.
+    if (j.kind === 'FOLD') await store.unclaim(jobId, (await store.items(jobId)).filter((i) => i.step === 'CANCELLED' || i.step === 'SKIPPED').map((i) => i.issueKey));
     await store.updateJob(jobId, { status, finishedMs: now(), resumeAtMs: null });
     const s = (await store.getStorm(j.stormId))!;
     if (j.kind === 'FOLD') {
@@ -301,7 +310,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       return null;
     } catch (e) {
       if (e instanceof JiraError && e.outcome === 'UNKNOWN') return UNKNOWN_SETTLE_MS / 1000; // adopt by label next time
-      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec ?? 10);
+      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec);
       throw e;
     }
   }
@@ -324,19 +333,23 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
           await store.updateJob(jobId, { resumeAtMs: now() + UNKNOWN_SETTLE_MS });
           return UNKNOWN_SETTLE_MS / 1000;
         }
-        if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec ?? 10);
+        if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec);
         throw e;
       }
     }
-    if ((await store.items(jobId)).length === 0) {
-      const folds = (await store.jobsForStorm(s.stormId)).filter((j) => j.kind === 'FOLD' && j.approvedBy);
-      const rows: Item[] = [];
-      for (const f of folds)
-        for (const i of await store.items(f.jobId))
-          if (i.step === 'DONE')
-            rows.push({ ...i, jobId, step: 'PENDING', skipReason: null, attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, updatedMs: now() });
+    // Selection runs on every invocation until it is complete (insertItems ignores rows that exist), so a run killed
+    // between two insert chunks cannot leave members out. The set is stable: a cascade waits for every fold to be
+    // terminal and Approve refuses new folds once a close is approved. A FAILED fold row may already be linked (its
+    // reply failed after the link); cascadeItem re-reads and skips anything not linked to the parent.
+    const folds = (await store.jobsForStorm(s.stormId)).filter((j) => j.kind === 'FOLD' && j.approvedBy);
+    const rows: Item[] = [];
+    for (const f of folds)
+      for (const i of await store.items(f.jobId))
+        if (i.step === 'DONE' || i.step === 'FAILED')
+          rows.push({ ...i, jobId, step: 'PENDING', skipReason: null, attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, postStatus: i.step === 'DONE' ? i.postStatus : null, updatedMs: now() });
+    if ((await store.items(jobId)).length < rows.length) {
       await store.insertItems(rows);
-      await store.updateJob(jobId, { nTotal: rows.length });
+      await store.updateJob(jobId, { nTotal: (await store.items(jobId)).length });
     }
     await store.updateJob(jobId, { resumeAtMs: null });
     return null;
@@ -369,7 +382,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     try {
       return { v: await fn() };
     } catch (e) {
-      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec ?? 10);
+      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec);
       if (!(e instanceof JiraError)) throw e; // our bug or a killed worker: crash, the janitor revives the job
       if (e.outcome === 'UNKNOWN') return hold(it, op, extra);
       return fail(it, e.message);
@@ -380,6 +393,11 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       return { v: await readRetry(fn) };
     } catch (e) {
       if (e instanceof Backoff || !(e instanceof JiraError)) throw e;
+      // A 5xx that outlasted the quick retries pauses the job (a few times) instead of failing a customer's item.
+      if (e.outcome === 'RETRY' && it.attempts < READ_BACKOFFS) {
+        await store.updateItem(jobId, it.issueKey, { attempts: it.attempts + 1, lastError: `read retry: ${e.message}`.slice(0, 512), updatedMs: now() });
+        throw new Backoff(e.retryAfterSec ?? 30);
+      }
       return fail(it, `read failed: ${e.message}`);
     }
   }
@@ -389,7 +407,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       await jira.setProperty(it.issueKey, PROPERTY, { jobId, role, step: 'DONE' });
     } catch (e) {
       if (e instanceof LostLease) throw e;
-      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec ?? 10);
+      if (isRateLimit(e)) throw new Backoff((e as JiraError).retryAfterSec);
       await store.updateItem(jobId, it.issueKey, { lastError: 'marker property not written' });
     }
   }
@@ -538,7 +556,8 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
         const ts = await readOrFail(it, () => jira.getTransitions(it.issueKey));
         if (ts === 'ok') return 'ok';
         const t = pickDone(ts.v, cfg);
-        if (!t) note = 'NO_TRANSITION';
+        // The fix note is posted; a request that cannot be resolved is a failure to repair (Retry), never "done".
+        if (!t) return fail(it, 'NO_TRANSITION: no transition into a done status is available on this request');
         else {
           const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id));
           if (w === 'held' || w === 'ok') return w;

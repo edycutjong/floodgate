@@ -44,6 +44,15 @@ export function classify(status: number, isWrite: boolean): Outcome {
   return 'FATAL';
 }
 
+/** Retry-After as seconds: delta-seconds or an HTTP-date; null when absent or unparseable (never NaN). */
+export function parseRetryAfter(v: string | null | undefined, nowMs = Date.now()): number | null {
+  if (!v) return null;
+  const n = Number(v.trim());
+  if (Number.isFinite(n)) return n >= 0 ? n : null;
+  const at = Date.parse(v);
+  return Number.isFinite(at) ? Math.max(1, Math.ceil((at - nowMs) / 1000)) : null;
+}
+
 export class JiraError extends Error {
   constructor(
     readonly outcome: Outcome,

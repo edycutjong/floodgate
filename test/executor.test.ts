@@ -163,12 +163,25 @@ describe('executor: rate limits and errors', () => {
     expectExactlyOnce(h, keys);
   });
 
-  it('reads retry, then fail the item (never a write on a failed read)', async () => {
+  it('a read that stays unavailable backs the job off a few times, then fails only that item (never a write on a failed read)', async () => {
+    const h = await harness();
+    const { jobId } = await approvedFold(h, 2);
+    h.jira.inject('getIssue', 'readfail', { key: 'SUP-101', times: 1000 });
+    expect((await h.run(jobId)).outcome).toBe('BACKOFF');
+    await h.drain();
+    expect((await h.store.getJob(jobId))!.status).toBe('PARTIAL');
+    expect((await h.store.items(jobId)).find((i) => i.issueKey === 'SUP-101')!.step).toBe('FAILED');
+    expect(h.jira.writesTo('SUP-101')).toEqual([]);
+  });
+
+  it('a transient read failure recovers after one backoff: the item is written once, not failed', async () => {
     const h = await harness();
     const { jobId } = await approvedFold(h, 2);
     h.jira.inject('getIssue', 'readfail', { key: 'SUP-101', times: 3 });
-    expect((await h.run(jobId)).outcome).toBe('PARTIAL');
-    expect(h.jira.writesTo('SUP-101')).toEqual([]);
+    expect((await h.run(jobId)).outcome).toBe('BACKOFF');
+    await h.drain();
+    expect((await h.store.getJob(jobId))!.status).toBe('DONE');
+    expect(h.jira.writesTo('SUP-101').filter((op) => op === 'postPublicComment')).toHaveLength(1);
   });
 });
 
@@ -286,10 +299,12 @@ describe('executor: lead controls', () => {
     const pending = (await h.store.items(jobId)).filter((i) => i.step === 'PENDING').map((i) => i.issueKey);
     expect(pending.length).toBeGreaterThan(0);
     expect(await cancelRemaining(h.deps, jobId, 'lead-1', h.clock.now)).toBe(pending.length);
-    expect(await h.store.claimedBy(pending)).toEqual({});
+    // Claims stay with the job until its lease-holding worker finalizes (a worker could be mid-write on a row).
+    expect(Object.keys(await h.store.claimedBy(pending)).sort()).toEqual([...pending].sort());
     h.queue.length = 0;
     await h.drain();
     await h.run(jobId);
+    expect(await h.store.claimedBy(pending)).toEqual({});
     for (const k of pending) expect(h.jira.writesTo(k)).toEqual([]);
     const done = keys.filter((k) => !pending.includes(k));
     for (const k of done) expect(h.jira.writesTo(k)).toContain('postPublicComment');
@@ -341,6 +356,24 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('cascade-x'))!.nTotal).toBe(4);
   });
 
+  it('a cascade killed between two insert chunks selects the rest on its next run (a2a r03)', async () => {
+    const h = await harness();
+    const { jobId, stormId } = await approvedFold(h, 4);
+    await h.run(jobId);
+    await h.store.insertJob(job({ jobId: 'cascade-y', stormId, kind: 'CASCADE', fingerprint: `cascade:${stormId}`, cascadeGuard: stormId, status: 'APPROVED', approvedBy: 'lead-1', approvedMs: h.clock.now, replyCanonical: 'Fixed: please try again.' }));
+    const insert = h.store.insertItems.bind(h.store);
+    h.store.insertItems = async (rows) => {
+      h.store.insertItems = insert;
+      await insert(rows.slice(0, 1));
+      throw new Error('worker killed after the first chunk');
+    };
+    await expect(h.run('cascade-y')).rejects.toThrow(/killed/);
+    await h.run('cascade-y');
+    await h.drain();
+    expect((await h.store.items('cascade-y')).length).toBe(4);
+    expect((await h.store.getJob('cascade-y'))!).toMatchObject({ status: 'DONE', nTotal: 4 });
+  });
+
   describe('fail closed (a2a r03)', () => {
     it('a link that lands the wrong way round is caught by the re-read: no reply, no transition, item FAILED', async () => {
       const h = await harness();
@@ -377,5 +410,29 @@ describe('executor: one cascade waits for every fold', () => {
       expect(ops(h, 'postPublicComment').map((w) => w.key).sort()).toEqual([...keys].sort());
       for (const i of await h.store.items(jobId)) expect(i.skipReason).toBe('TRANSITION_WOULD_CLOSE');
     });
+  });
+
+  it('cancel never overwrites a row the worker already advanced, and a worker mid-write keeps the claim', async () => {
+    const h = await harness();
+    const { jobId, keys } = await approvedFold(h, 3);
+    // The lead cancels while the worker is linking the first request (it read that row as PENDING).
+    const real = h.jira.createLink.bind(h.jira);
+    let once = true;
+    h.jira.createLink = async (type, parent, child) => {
+      if (once) {
+        once = false;
+        await cancelRemaining(h.deps, jobId, 'lead-1', h.clock.now);
+        expect((await h.store.claimedBy([child]))[child]).toBe(jobId);
+      }
+      return real(type, parent, child);
+    };
+    await h.run(jobId);
+    await h.drain();
+    const items = await h.store.items(jobId);
+    // The row being written finished (partly written rows finish); the untouched ones were cancelled and freed.
+    expect(items.find((i) => i.issueKey === keys[0])!.step).toBe('DONE');
+    for (const k of keys.slice(1)) expect(items.find((i) => i.issueKey === k)!.step).toBe('CANCELLED');
+    expect(await h.store.claimedBy(keys.slice(1))).toEqual({});
+    expect((await h.store.claimedBy([keys[0]!]))[keys[0]!]).toBe(jobId);
   });
 });

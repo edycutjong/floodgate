@@ -26,6 +26,8 @@ export const RECONCILE_HOLD_MS = 60_000;
 export const RECONCILE_LOOKBACK_MS = 20 * 60_000;
 /** A RUNNING job whose heartbeat is older than this is revived by the janitor (the lease decides who writes). */
 export const STALE_JOB_MS = 2 * 60_000;
+/** An approval runs inside one resolver call (25 s); a PROPOSED approval row older than this was abandoned. */
+export const STALE_APPROVAL_MS = 10 * 60_000;
 
 export type SeedEvent = { kind: 'migrate' } | { kind: 'reconcile'; projectId: string } | SeederEvent;
 
@@ -391,8 +393,16 @@ export function runFoldJob(deps: AppDeps, jobId: string): Promise<RunResult> {
 export async function janitor(deps: AppDeps): Promise<string[]> {
   const now = deps.now();
   const revived: string[] = [];
+  // An approval killed mid-way (resolver timeout) never reached its own cleanup: retire its row, free its claims.
+  for (const j of await deps.store.staleApprovals(now - STALE_APPROVAL_MS))
+    if (await deps.store.updateJob(j.jobId, { status: 'SUPERSEDED', fingerprint: `void|${j.jobId}` }, ['PROPOSED'])) {
+      await deps.store.unclaimJob(j.jobId);
+      await deps.store.audit({ atMs: now, actor: 'floodgate', action: 'APPROVAL_ABANDONED', stormId: j.stormId, detail: 'an approval that never finished was cleared; its requests can be folded again' });
+    }
   for (const j of await deps.store.liveJobs()) {
-    if (j.status === 'PAUSED') continue;
+    // A lead's pause waits for the lead. An automatic pause (429 backoff) is revived once its resume time has passed,
+    // in case its one delayed event was lost.
+    if (j.pausedBy) continue;
     const waiting = j.resumeAtMs !== null && j.resumeAtMs > now;
     const stale = j.heartbeatMs === null ? (j.approvedMs ?? 0) < now - STALE_JOB_MS : j.heartbeatMs < now - STALE_JOB_MS;
     if (!waiting && stale) {

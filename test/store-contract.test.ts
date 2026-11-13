@@ -116,6 +116,24 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     expect(await store.claimedBy(['K-2', 'K-3'])).toEqual({ 'K-2': 'j-a' });
   });
 
+  it('conditional item update, abandoned approvals and whole-job unclaim (a2a r03)', async () => {
+    await store.insertItems([item('SUP-20', { jobId: 'j-c' }), item('SUP-21', { jobId: 'j-c' })]);
+    expect(await store.updateItemIf('j-c', 'SUP-20', { step: 'CANCELLED' }, ['PENDING'])).toBe(true);
+    expect(await store.updateItemIf('j-c', 'SUP-20', { step: 'CANCELLED' }, ['PENDING'])).toBe(false);
+    await store.updateItem('j-c', 'SUP-21', { step: 'LINKED' });
+    expect(await store.updateItemIf('j-c', 'SUP-21', { step: 'CANCELLED' }, ['PENDING'])).toBe(false);
+    expect((await store.items('j-c')).map((i) => i.step)).toEqual(['CANCELLED', 'LINKED']);
+    await store.insertJob(job({ jobId: 'j-old', stormId: 's-c', fingerprint: 'o', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: 100 }));
+    await store.insertJob(job({ jobId: 'j-new', stormId: 's-c', fingerprint: 'n', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: 900 }));
+    await store.insertJob(job({ jobId: 'j-rovo', stormId: 's-c', fingerprint: 'r', status: 'PROPOSED', proposedBy: 'rovo', heartbeatMs: 100 }));
+    await store.insertJob(job({ jobId: 'j-ok', stormId: 's-c', fingerprint: 'k', status: 'APPROVED', proposedBy: 'ui', heartbeatMs: 100 }));
+    expect((await store.staleApprovals(500)).map((j) => j.jobId)).toEqual(['j-old']);
+    await store.claim('j-old', ['K-7', 'K-8']);
+    await store.claim('j-new', ['K-9']);
+    await store.unclaimJob('j-old');
+    expect(await store.claimedBy(['K-7', 'K-8', 'K-9'])).toEqual({ 'K-9': 'j-new' });
+  });
+
   it('previews, variants, refusals and audit round-trip', async () => {
     const rows = [{ key: 'SUP-1', service: 'login', createdMs: 5, score: 0.4, code: null, codeOnly: false, orgIds: ['o1'], matched: ['sso'], summary: 'SSO down' }];
     await store.savePreview({ previewId: 'pv-1', stormId: 's-p', createdMs: 10, serviceSet: ['login', 'billing'], centroidVersion: 'c1', t0Ms: 3, rows });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, JiraClient, JiraError, p, renderPath, type HttpResult, type Method, type PathT, type Transport } from '../src/jira/client';
+import { classify, JiraClient, parseRetryAfter, JiraError, p, renderPath, type HttpResult, type Method, type PathT, type Transport } from '../src/jira/client';
 
 interface Call {
   method: Method;
@@ -119,5 +119,16 @@ describe('JiraClient', () => {
     const j = new JiraClient(t);
     const f = await j.findFieldId('Organizations');
     expect(await j.getOrganizationIds('SUP-1', f!)).toEqual(['3', '4']);
+  });
+});
+
+describe('parseRetryAfter (a2a r03)', () => {
+  it('delta-seconds, an HTTP-date, and junk (never NaN)', () => {
+    const now = Date.parse('2026-11-14T00:00:00Z');
+    expect(parseRetryAfter('30', now)).toBe(30);
+    expect(parseRetryAfter('Sat, 14 Nov 2026 00:01:00 GMT', now)).toBe(60);
+    expect(parseRetryAfter('soon', now)).toBeNull();
+    expect(parseRetryAfter(null, now)).toBeNull();
+    expect(parseRetryAfter('-5', now)).toBeNull();
   });
 });

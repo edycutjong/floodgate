@@ -1,6 +1,6 @@
 /** Forge adapter for the transport: `requestJira` with `route`, as the app or as the invoking user. */
 import api, { route } from '@forge/api';
-import type { HttpResult, Method, PathT, Transport } from './client';
+import { parseRetryAfter, type HttpResult, type Method, type PathT, type Transport } from './client';
 
 export function forgeTransport(as: 'app' | 'user' = 'app'): Transport {
   return {
@@ -20,7 +20,7 @@ export function forgeTransport(as: 'app' | 'user' = 'app'): Transport {
         /* keep text */
       }
       const ra = res.headers.get('Retry-After');
-      return { status: res.status, retryAfterSec: ra ? Number(ra) : null, body: parsed };
+      return { status: res.status, retryAfterSec: parseRetryAfter(ra), body: parsed };
     },
   };
 }
