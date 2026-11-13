@@ -102,35 +102,44 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   if (!won.length) throw new ApproveError('Every request in this set is already folded or no longer passes the gate');
 
   const fp = fingerprint(won, reply);
-  if (proposal && jobId === proposal.jobId) {
-    await store.updateJob(jobId, { fingerprint: fp, replyCanonical: reply, nTotal: won.length, previewId: snap.previewId }, ['PROPOSED']);
-  } else {
-    const j: Job = {
-      jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
-      replyCanonical: reply, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: won.length, nDone: 0, nSkipped: 0,
-      nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
-    };
-    if (!(await store.insertJob(j))) {
-      // Same set + same reply already approved (a double click): return that job, write nothing new.
-      const dup = jobs.find((x) => x.kind === 'FOLD' && x.fingerprint === fp);
-      await store.unclaim(jobId, won);
-      if (dup) return { jobId: dup.jobId, total: dup.nTotal, dropped };
-      throw new ApproveError('Could not record the fold job');
+  // From here a throw (or a timeout) must not leave the claims behind: the keys would read "already in another fold"
+  // on every later preview and could never be folded.
+  try {
+    if (proposal && jobId === proposal.jobId) {
+      await store.updateJob(jobId, { fingerprint: fp, replyCanonical: reply, nTotal: won.length, previewId: snap.previewId }, ['PROPOSED']);
+    } else {
+      const j: Job = {
+        jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
+        replyCanonical: reply, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: won.length, nDone: 0, nSkipped: 0,
+        nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
+      };
+      if (!(await store.insertJob(j))) {
+        // Same set + same reply already approved (a double click): return that job, write nothing new.
+        const dup = jobs.find((x) => x.kind === 'FOLD' && x.fingerprint === fp);
+        await store.unclaim(jobId, won);
+        if (dup) return { jobId: dup.jobId, total: dup.nTotal, dropped };
+        throw new ApproveError('Could not record the fold job');
+      }
     }
-  }
-  const items: Item[] = won.map((k) => ({
-    jobId, issueKey: k, orgIds: rowBy.get(k)?.orgIds ?? [], step: 'PENDING', postStatus: null, postUpdatedMs: null, skipReason: null,
-    attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, updatedMs: now(),
-  }));
-  await store.insertItems(items);
-  if ((await store.items(jobId)).length !== won.length) throw new ApproveError('Fold items were not all recorded: approve again');
-  await store.saveVariants(jobId, variants);
-  if (excluded.length)
-    await store.saveRefusals(excluded.map((k) => ({ stormId: storm.stormId, issueKey: k, code: 'EXCLUDED' as const, detail: `Excluded by ${input.accountId}`, score: rowBy.get(k)?.score ?? null })));
+    const items: Item[] = won.map((k) => ({
+      jobId, issueKey: k, orgIds: rowBy.get(k)?.orgIds ?? [], step: 'PENDING', postStatus: null, postUpdatedMs: null, skipReason: null,
+      attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, updatedMs: now(),
+    }));
+    await store.insertItems(items);
+    if ((await store.items(jobId)).length !== won.length) throw new ApproveError('Fold items were not all recorded: approve again');
+    await store.saveVariants(jobId, variants);
+    if (excluded.length)
+      await store.saveRefusals(excluded.map((k) => ({ stormId: storm.stormId, issueKey: k, code: 'EXCLUDED' as const, detail: `Excluded by ${input.accountId}`, score: rowBy.get(k)?.score ?? null })));
 
-  if (!(await store.updateJob(jobId, { status: 'APPROVED', approvedBy: input.accountId, approvedMs: now() }, ['PROPOSED'])))
-    throw new ApproveError('This proposal was already decided');
-  for (const j of jobs) if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.jobId !== jobId) await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED']);
+    if (!(await store.updateJob(jobId, { status: 'APPROVED', approvedBy: input.accountId, approvedMs: now() }, ['PROPOSED'])))
+      throw new ApproveError('This proposal was already decided');
+  } catch (e) {
+    await store.unclaim(jobId, won);
+    throw e;
+  }
+  for (const j of jobs)
+    if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.jobId !== jobId && (await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED'])))
+      await store.unclaim(j.jobId, (await store.items(j.jobId)).map((i) => i.issueKey));
   await store.audit({ atMs: now(), actor: input.accountId, action: 'APPROVE_FOLD', stormId: storm.stormId, detail: `${won.length} requests, ${excluded.length} excluded, ${dropped.length} dropped by the gate` });
   await deps.push({ jobId }, 0);
   return { jobId, total: won.length, dropped };

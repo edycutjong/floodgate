@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ui = readFileSync(join(__dirname, '../static/queue-page/src/App.tsx'), 'utf8');
+const customerText = ['../src/flow/cascade.ts', '../src/flow/executor.ts', '../src/core/replies.ts'].map((p) => readFileSync(join(__dirname, p), 'utf8')).join('\n');
 const s0 = readFileSync(join(__dirname, '../static/queue-page/src/Onboarding.tsx'), 'utf8');
 const agent = readFileSync(join(__dirname, '../manifest.yml'), 'utf8');
 
@@ -11,6 +12,7 @@ describe('judge-facing strings', () => {
   it('D3: no "merge" in the queue page or the agent prompt; fold and link are the words', () => {
     expect(ui).not.toMatch(/\bmerg(e|es|ed|ing)\b/i);
     expect(agent).not.toMatch(/\bmerg(e|es|ed|ing)\b/i);
+    expect(customerText).not.toMatch(/\bmerg(e|es|ed|ing)\b/i); // fix notes, parent text, replies
     expect(ui).toMatch(/Approve fold/);
   });
   it('D7: handle-time saved is labelled an estimate and points at the editable minutes', () => {

@@ -66,8 +66,11 @@ export async function computePreview(
 ): Promise<PreviewResult> {
   const { store, jira, now } = deps;
   const since = storm.t0Ms - 24 * 3600_000;
+  // D4 window, upper bound: once a storm has subsided, later arrivals are ordinary traffic (or the next storm) and never
+  // enter its universe, however similar they read.
+  const until = storm.subsidedMs ?? Infinity;
   const issues = (await jira.searchIssues(storm.projectId, since)).filter(
-    (i) => i.serviceKey !== null || !i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX)),
+    (i) => (i.serviceKey !== null || !i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))) && !(i.serviceKey !== null && i.createdMs > until),
   );
   const truncated = issues.length > UNIVERSE_CAP;
   const ledger = new Map((await store.ledger(storm.projectId, since)).map((a) => [a.issueKey, a]));

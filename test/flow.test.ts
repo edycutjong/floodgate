@@ -159,6 +159,44 @@ describe('preview and Approve', () => {
     expect((await h.store.getJob(r.jobId))!.nDone).toBe(fold.length - 2);
   });
 
+  it('D5 at approve time: a canonical reply naming an org, a variant naming another org or request, or an unknown org is rejected', async () => {
+    const { h, p } = await stormWithDecoys();
+    const base = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' };
+    await expect(approveFold(h.deps, { ...base, replyCanonical: 'Birchwood Dental, we are on it.' })).rejects.toThrow(/canonical reply names/);
+    await expect(approveFold(h.deps, { ...base, variants: { acme: 'Hi Acme Freight, Birchwood Dental sees this too.' } })).rejects.toThrow(/names another customer or request/);
+    await expect(approveFold(h.deps, { ...base, variants: { acme: 'Hi Acme Freight, see SUP-601 for details.' } })).rejects.toThrow(/names another customer or request/);
+    await expect(approveFold(h.deps, { ...base, variants: { corvid: 'Hi Corvid' } })).rejects.toThrow(/Unknown organization corvid/);
+    expect(await h.store.claimedBy(foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold))).toEqual({});
+    const ok = await approveFold(h.deps, { ...base, variants: { acme: 'Hi Acme Freight, we are on it.' } });
+    expect(ok.total).toBeGreaterThan(0);
+  });
+
+  it('a failure after the claim releases it: the same set can be approved again', async () => {
+    const { h, p } = await stormWithDecoys();
+    const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
+    const save = h.store.saveVariants.bind(h.store);
+    h.store.saveVariants = async () => {
+      throw new Error('worker killed');
+    };
+    const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' };
+    await expect(approveFold(h.deps, input)).rejects.toThrow(/worker killed/);
+    expect(await h.store.claimedBy(fold)).toEqual({});
+    h.store.saveVariants = save;
+    expect((await approveFold(h.deps, input)).total).toBe(fold.length);
+  });
+
+  it('D4 window upper bound: after a storm subsides, a similar later request never enters its universe', async () => {
+    const { h, storm } = await stormWithDecoys();
+    const subsided = T0 + 30 * 60_000;
+    await h.store.updateStorm(storm.stormId, { activity: 'SUBSIDED', subsidedMs: subsided });
+    h.clock.now = subsided + 3600_000;
+    h.jira.addRequest({ key: 'SUP-690', summary: 'SSO sign-in fails with AUTH-502', description: 'Single sign-on redirects back with AUTH-502.', createdMs: subsided + 60_000, orgs: [{ id: 'acme', name: 'Acme Freight' }] });
+    await arrive(h, 'SUP-690', 'login', subsided + 60_000, { org: 'acme' });
+    const p = await computePreview(h, (await h.store.getStorm(storm.stormId))!, h.cfg);
+    expect(p.rows.map((r) => r.key)).not.toContain('SUP-690');
+    expect(p.rows.filter((r) => r.code === null).length).toBeGreaterThan(10);
+  });
+
   it('a double-click approves once; a delta fold on the same storm reuses the parent and skips folded requests', async () => {
     const { h, storm, p } = await stormWithDecoys();
     const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' };
@@ -219,7 +257,12 @@ describe('cascade close (D6 with D1)', () => {
     h.jira.applyStatus(parent, '1');
     expect(await onParentUpdated(h, parent)).toBe('DISMISSED');
     h.jira.applyStatus(parent, '4');
-    expect(await onParentUpdated(h, parent)).toBe('EXISTS');
+    const before = h.jira.writes.length;
+    expect(await onParentUpdated(h, parent)).toBe('PROPOSED'); // resolved again → proposed again, still nothing customer-visible
+    expect(h.jira.writes.slice(before).map((w) => [w.op, w.key])).toEqual([['postInternalComment', parent]]);
+    expect((await h.store.jobsForStorm(stormId)).find((j) => j.kind === 'CASCADE')!.status).toBe('PROPOSED');
+    expect(h.queue).toHaveLength(0);
+    expect(await dismissCascade(h.store, stormId, 'lead-1', h.clock.now)).toBe(true);
     expect(await dismissCascade(h.store, stormId, 'lead-1', h.clock.now)).toBe(false); // already dismissed
   });
 
@@ -235,6 +278,7 @@ describe('cascade close (D6 with D1)', () => {
     h.jira.issues.get(unlinked!)!.snap.links = [];
     h.jira.applyStatus(closed!, '4');
     await expect(resolveIncident(h, stormId, 'Fixed. Sorry about SUP-805.', 'lead-1')).rejects.toThrow(/fix note/);
+    await expect(resolveIncident(h, stormId, 'Fixed for Acme Freight.', 'lead-1')).rejects.toThrow(/fix note/);
     const { jobId } = await resolveIncident(h, stormId, 'The sign-in fix is live. Please try again.', 'lead-1');
     await expect(approveFold(h.deps, { previewId: (await h.store.latestPreview(stormId))!.previewId, sFold: 0.22, keySetHash: 'x', replyCanonical: REPLY, accountId: 'lead-1' })).rejects.toThrow(/close is approved/);
     await h.drain();

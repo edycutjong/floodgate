@@ -38,6 +38,13 @@ function cascadeJob(stormId: string, fixNote: string, by: Job['proposedBy']): Jo
   };
 }
 
+/** The preview behind the storm's latest approved fold (the set customers were told about). */
+async function foldPreviewId(store: Store, stormId: string): Promise<string | null> {
+  const folds = (await store.jobsForStorm(stormId)).filter((j) => j.kind === 'FOLD' && j.approvedMs !== null && j.previewId);
+  folds.sort((a, b) => (b.approvedMs ?? 0) - (a.approvedMs ?? 0));
+  return folds[0]?.previewId ?? null;
+}
+
 /** avi:jira:updated:issue on a Floodgate parent. Writes nothing a customer can see. */
 export async function onParentUpdated(deps: { store: Store; jira: JiraPort; now: () => number }, issueKey: string): Promise<'NONE' | 'PROPOSED' | 'DISMISSED' | 'EXISTS'> {
   const { store, jira, now } = deps;
@@ -53,8 +60,15 @@ export async function onParentUpdated(deps: { store: Store; jira: JiraPort; now:
     }
     return 'NONE';
   }
+  if (existing?.status === 'DISMISSED') {
+    // Reopened and resolved again: propose the close again (still only a proposal; the lead approves it).
+    if (!(await store.updateJob(existing.jobId, { status: 'PROPOSED', approvedBy: null, approvedMs: null }, ['DISMISSED']))) return 'EXISTS';
+    await store.audit({ atMs: now(), actor: 'floodgate', action: 'CASCADE_PROPOSED', stormId: storm.stormId, detail: `${issueKey} resolved again in Jira` });
+    await jira.postInternalComment(issueKey, 'Floodgate: this incident is resolved again. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
+    return 'PROPOSED';
+  }
   if (existing) return 'EXISTS'; // a Resolve from the queue page already wrote the APPROVED job first
-  if (!(await store.insertJob(cascadeJob(storm.stormId, DEFAULT_FIX_NOTE, 'trigger')))) return 'EXISTS';
+  if (!(await store.insertJob({ ...cascadeJob(storm.stormId, DEFAULT_FIX_NOTE, 'trigger'), previewId: await foldPreviewId(store, storm.stormId) }))) return 'EXISTS';
   await store.audit({ atMs: now(), actor: 'floodgate', action: 'CASCADE_PROPOSED', stormId: storm.stormId, detail: `${issueKey} resolved in Jira` });
   await jira.postInternalComment(issueKey, 'Floodgate: this incident is resolved. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
   return 'PROPOSED';
@@ -78,7 +92,9 @@ export async function resolveIncident(
   if (storm.phase === 'CLOSED' || storm.phase === 'DISMISSED') throw new CascadeError('This storm is closed');
   const note = fixNote.trim();
   if (!note) throw new CascadeError('Write the fix note customers will see');
-  const snap = await store.latestPreview(stormId);
+  // Boundary check against the preview the lead APPROVED (pinned on the cascade job too), not whatever was computed last.
+  const pinned = await foldPreviewId(store, stormId);
+  const snap = pinned ? await store.getPreview(pinned) : await store.latestPreview(stormId);
   const parties = (snap?.rows ?? []).map((r) => ({ key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName }));
   if (foreignTokens(note, { self: { key: '', orgIds: [] }, others: parties, internalKeys: [storm.parentKey] }).length)
     throw new CascadeError('The fix note goes to every organization: keep customer, organization and issue names out of it');
@@ -86,11 +102,11 @@ export async function resolveIncident(
   const existing = (await store.jobsForStorm(stormId)).find((j) => j.kind === 'CASCADE');
   let jobId: string;
   if (!existing) {
-    const j = { ...cascadeJob(stormId, note, 'ui'), status: 'APPROVED' as const, approvedBy: accountId, approvedMs: now() };
+    const j = { ...cascadeJob(stormId, note, 'ui'), previewId: pinned, status: 'APPROVED' as const, approvedBy: accountId, approvedMs: now() };
     if (!(await store.insertJob(j))) throw new CascadeError('A close for this storm already exists: reload');
     jobId = j.jobId;
   } else if (existing.status === 'PROPOSED' || existing.status === 'DISMISSED') {
-    if (!(await store.updateJob(existing.jobId, { status: 'APPROVED', replyCanonical: note, approvedBy: accountId, approvedMs: now() }, ['PROPOSED', 'DISMISSED'])))
+    if (!(await store.updateJob(existing.jobId, { status: 'APPROVED', replyCanonical: note, previewId: pinned ?? existing.previewId, approvedBy: accountId, approvedMs: now() }, ['PROPOSED', 'DISMISSED'])))
       throw new CascadeError('This close was already decided: reload');
     jobId = existing.jobId;
   } else {
