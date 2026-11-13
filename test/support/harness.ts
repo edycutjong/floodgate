@@ -14,6 +14,8 @@ export interface Harness {
   queue: { jobId: string; at: number }[];
   deps: ExecDeps;
   cfg: ProjectConfig;
+  now: () => number;
+  push: ExecDeps['push'];
   run(jobId: string, owner?: string): Promise<RunResult>;
   drain(max?: number): Promise<RunResult[]>;
 }
@@ -43,6 +45,8 @@ export async function harness(cfgOver: Partial<ProjectConfig> = {}): Promise<Har
     queue,
     deps,
     cfg,
+    now: deps.now,
+    push: deps.push,
     run: (jobId, owner) => runJob({ ...deps, owner }, jobId),
     async drain(max = 500) {
       const out: RunResult[] = [];

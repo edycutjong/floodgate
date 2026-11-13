@@ -47,7 +47,7 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  async recordArrival(a: ArrivalRow) {
+  async recordArrival(a: ArrivalRow, _nowMs?: number) {
     if (this.seen.has(a.issueId)) return false;
     this.seen.set(a.issueId, clone(a));
     const k = `${a.projectId}|${a.serviceKey}|${Math.floor(a.createdMs / 60_000) * 60_000}`;
