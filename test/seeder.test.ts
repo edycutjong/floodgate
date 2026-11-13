@@ -229,6 +229,23 @@ describe('in-app seeder', () => {
     expect(p.clockStartMs! + plan.durationSec * 1000 - handovers[0]!).toBeLessThan(SEED_BUDGET_MS);
   });
 
+  it('a worker that outlived its lease stops instead of overwriting the new holder', async () => {
+    const w = await world();
+    const p = await startSeed(w.sd, WHO, {});
+    let stolen = false;
+    const create = w.jsm.createCustomer.bind(w.jsm);
+    w.jsm.createCustomer = async (email, name) => {
+      if (!stolen && w.jsm.customers.size === 10) {
+        stolen = true;
+        w.h.clock.now += 130_000; // past the 120 s lease
+        expect(await w.h.store.claimSeed('10000', 'newer-worker', w.h.now(), 120_000)).toBe(true);
+      }
+      return create(email, name);
+    };
+    expect((await runSeed(w.sd, { kind: 'seed', projectId: '10000', seedJobId: p.seedJobId }, 'old-worker')).outcome).toBe('LEASED');
+    expect((await w.h.store.getSeed('10000'))!.leaseOwner).toBe('newer-worker');
+  });
+
   it('a run longer than one invocation budget hands over with a delayed event (production profile, c = 1)', async () => {
     const w = await world();
     await startSeed(w.sd, WHO, { compression: 1 });

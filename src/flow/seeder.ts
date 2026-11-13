@@ -86,6 +86,7 @@ export interface SeedState {
 /** A plain-language stop: shown on the progress plate with Retry. */
 export class SeedStop extends Error {}
 export class SeedConflict extends Error {}
+class LeaseLost extends Error {}
 
 export const tagFor = (jobId: string, rowId: string | number) => `fgseed-${jobId.slice(0, 8)}-${rowId}`;
 const parseState = (p: SeedProgress) => JSON.parse(p.stateJson) as SeedState;
@@ -180,8 +181,14 @@ export async function runSeed(deps: SeedDeps, ev: SeedEvent, owner: string = ran
   if (!(await deps.store.claimSeed(ev.projectId, owner, deps.now(), SEED_LEASE_MS))) return { outcome: 'LEASED', step: first.step };
   const deadline = deps.now() + SEED_BUDGET_MS;
   let p = (await deps.store.getSeed(ev.projectId))!;
+  // Every write re-asserts the lease first: putSeed replaces the whole row, so a worker that outlived its lease must
+  // stop rather than overwrite the newer holder's progress.
   const save = async (patch: Partial<SeedProgress>, state?: SeedState) => {
-    p = { ...p, ...patch, ...(state ? { stateJson: JSON.stringify(state) } : {}), updatedMs: deps.now() };
+    const now = deps.now();
+    const releasing = patch.leaseOwner === null;
+    if (!(await deps.store.claimSeed(ev.projectId, owner, now, SEED_LEASE_MS))) throw new LeaseLost();
+    const lease = releasing ? { leaseOwner: null, leaseUntilMs: now } : { leaseOwner: owner, leaseUntilMs: Math.max(now + SEED_LEASE_MS, p.leaseUntilMs + 1) };
+    p = { ...p, ...patch, ...(state ? { stateJson: JSON.stringify(state) } : {}), ...lease, updatedMs: now };
     await deps.store.putSeed(p);
   };
   try {
@@ -210,6 +217,7 @@ export async function runSeed(deps: SeedDeps, ev: SeedEvent, owner: string = ran
       await deps.sleep(waitMs);
     }
   } catch (e) {
+    if (e instanceof LeaseLost) return { outcome: 'LEASED', step: p.step };
     if (e instanceof JiraError && (e.outcome === 'RETRY' || e.outcome === 'UNKNOWN')) {
       // Every non-create write here is idempotent (find-or-create, add-to-set), so a retry re-runs the step.
       await save({ leaseOwner: null, leaseUntilMs: deps.now(), lastError: `Jira was busy (${e.status}); continuing shortly` });
