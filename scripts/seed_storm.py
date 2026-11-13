@@ -4,7 +4,8 @@
 Same fixture as the offline sim (`fixtures/storm-seed-{a,b}.json`). Judges use the in-app seeder instead; this script is
 for the builder's dev-site runs and one production-profile evidence run.
 
-  python3 scripts/seed_storm.py --site your-site.atlassian.net --project SUP --dry-run
+  python3 scripts/seed_storm.py --site your-site.atlassian.net --project SUP --dry-run       # live preflight, no writes
+  python3 scripts/seed_storm.py --site x --project SUP --dry-run --types "Login,Billing"   # fully offline plan
   python3 scripts/seed_storm.py --site your-site.atlassian.net --project SUP --compression 10
 
 Credentials: FORGE_EMAIL and FORGE_API_TOKEN from ~/.config/atlassian/forge.env (never in this repo).
@@ -83,6 +84,18 @@ class Jira:
         if not 200 <= status < 300:
             raise RuntimeError(f"{method} {path} -> {status}: {str(out)[:300]}")
         return out
+
+
+def jql_str(x: str) -> str:
+    """Escape a value for a double-quoted JQL string."""
+    return x.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def must(res: tuple[int, object], what: str) -> object:
+    status, out = res
+    if not 200 <= status < 300:
+        raise SystemExit(f"could not {what}: {status} {str(out)[:200]} (V13: the app or token needs customer-management rights)")
+    return out
 
 
 def window_peak(times: list[float], w: float) -> int:
@@ -201,11 +214,18 @@ def main() -> int:
             usable.append((rt, fill, any(f["fieldId"] == "labels" for f in fields)))
     p = plan(fixture, [rt["name"] for rt, _, _ in usable], a.compression)
     by_name = {rt["name"]: (rt, fill, has_labels) for rt, fill, has_labels in usable}
-    print("mapping:", json.dumps(p["mapping"]), "| dropped background rows:", len(p["dropped"]), "| peaks:", p["peaks"])
+    print("mapping:", json.dumps(p["mapping"]), "| dropped background rows:", len(p["dropped"]),
+          "| retimed:", len(p["retimed"]), "| peaks:", p["peaks"])
+    if a.dry_run:  # live preflight only: no writes
+        print(f"dry run: would seed {len(p['seeded'])} requests over {p['durationSec']:.0f} s; nothing was written")
+        return 0
 
-    existing = j.ok("POST", "/rest/api/3/search/jql", {"jql": f'project = "{a.project}" AND labels = {DEMO_LABEL}', "maxResults": 1, "fields": ["key"]})
+    existing = j.ok("POST", "/rest/api/3/search/jql", {"jql": f'project = "{jql_str(a.project)}" AND labels = {DEMO_LABEL}', "maxResults": 1, "fields": ["key"]})
     ledger_path = ROOT / "evidence" / f"seed-ledger-{a.project}.json"
     ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {"rows": {}}
+
+    def save() -> None:
+        ledger_path.write_text(json.dumps(ledger, indent=1))
     if existing.get("issues") and not ledger["rows"] and not a.force:
         raise SystemExit(f"{a.project} already has {DEMO_LABEL} issues; use --force to seed again")
     project = j.ok("GET", f"/rest/api/3/project/{a.project}")
@@ -215,7 +235,7 @@ def main() -> int:
     customers: dict[str, list[str]] = {}
     for oid, (name, n) in ORGS.items():
         org_id = orgs.get(name) or j.ok("POST", "/rest/servicedeskapi/organization", {"name": name})["id"]
-        j.call("POST", f"/rest/servicedeskapi/servicedesk/{sd}/organization", {"organizationId": int(org_id)})
+        must(j.call("POST", f"/rest/servicedeskapi/servicedesk/{sd}/organization", {"organizationId": int(org_id)}), f"add {name} to the service desk")
         accts = []
         for i in range(n):
             email = f"fg-{oid}-{i + 1}@example.com"
@@ -231,8 +251,8 @@ def main() -> int:
                 if not found:
                     raise SystemExit(f"customer {email}: {status} {str(out)[:200]} (V5)")
                 accts.append(found[0]["accountId"])
-        j.call("POST", f"/rest/servicedeskapi/organization/{org_id}/user", {"accountIds": accts})
-        j.call("POST", f"/rest/servicedeskapi/servicedesk/{sd}/customer", {"accountIds": accts})
+        must(j.call("POST", f"/rest/servicedeskapi/organization/{org_id}/user", {"accountIds": accts}), f"add customers to {name}")
+        must(j.call("POST", f"/rest/servicedeskapi/servicedesk/{sd}/customer", {"accountIds": accts}), "add customers to the service desk")
         customers[oid] = accts
 
     def raise_row(row: dict, on_behalf: str) -> str:
@@ -246,7 +266,8 @@ def main() -> int:
         if status in (0, 500, 502, 504):  # ambiguous: maybe committed
             time.sleep(180)
             hit = j.ok("POST", "/rest/api/3/search/jql", {
-                "jql": f'project = "{a.project}" AND reporter = "{on_behalf}" AND created >= -15m AND summary ~ "\\"{row["summary"][:60]}\\""',
+                "jql": f'project = "{jql_str(a.project)}" AND reporter = "{jql_str(on_behalf)}" AND created >= -15m '
+                       f'AND summary ~ "\\"{jql_str(row["summary"][:60])}\\""',
                 "maxResults": 1, "fields": ["key"]})
             if hit.get("issues"):
                 return hit["issues"][0]["key"]
@@ -266,6 +287,7 @@ def main() -> int:
     if rep != probe_acct:
         raise SystemExit("Floodgate's demo needs permission to raise requests for customers on this site (V10)")
     ledger["probe"] = probe_key
+    save()
 
     # ---- the "earlier SSO problem" internal issue (for the already-linked decoys)
     if "earlier" not in ledger:
@@ -276,6 +298,24 @@ def main() -> int:
         ledger["earlier"] = j.ok("POST", "/rest/api/3/issue", {"fields": {
             "project": {"id": project["id"]}, "issuetype": {"id": it["id"]}, "summary": "Earlier SSO problem (demo)",
             "labels": [DEMO_LABEL]}})["key"]
+        save()
+
+    def post_steps(row: dict, key: str) -> None:
+        """Make an already-linked / already-resolved decoy what the fixture says it is. Idempotent, so a resumed run can
+        replay it; a decoy left open and unlinked would pass the gate and become a false-fold hazard."""
+        if row["linked"]:
+            links = j.ok("GET", f"/rest/api/3/issue/{key}?fields=issuelinks")["fields"].get("issuelinks") or []
+            if not any((l.get("outwardIssue") or {}).get("key") == ledger["earlier"] for l in links):
+                j.ok("POST", "/rest/api/3/issueLink", {"type": {"name": "Problem/Incident"}, "outwardIssue": {"key": ledger["earlier"]}, "inwardIssue": {"key": key}})
+        if row["status"] == "done":
+            cat = j.ok("GET", f"/rest/api/3/issue/{key}?fields=status")["fields"]["status"]["statusCategory"]["key"]
+            if cat != "done":
+                ts = j.ok("GET", f"/rest/api/3/issue/{key}/transitions?expand=transitions.fields")["transitions"]
+                done = next((t for t in ts if t["to"]["statusCategory"]["key"] == "done"), None)
+                if not done:
+                    raise SystemExit(f"{key}: no transition to Done for the already-resolved decoy (V18)")
+                fields = {"resolution": {"name": "Done"}} if "resolution" in (done.get("fields") or {}) else None
+                j.ok("POST", f"/rest/api/3/issue/{key}/transitions", {"transition": {"id": done["id"]}, **({"fields": fields} if fields else {})})
 
     # ---- arrivals on the fixture schedule
     rr = {k: 0 for k in customers}
@@ -284,6 +324,10 @@ def main() -> int:
     for row in p["rows"]:
         rid = str(row["rowId"])
         if rid in created:
+            if not created[rid].get("post_done"):  # resumed after a crash between create and post-steps
+                post_steps(row, created[rid]["key"])
+                created[rid]["post_done"] = True
+                save()
             continue
         wait = row["offset"] - (time.time() - t_start)
         if wait > 0:
@@ -292,16 +336,11 @@ def main() -> int:
         acct = accts[rr[row["orgId"]] % len(accts)]
         rr[row["orgId"]] += 1
         key = raise_row(row, acct)
-        created[rid] = {"key": key, "kind": row["kind"], "truth": row["truth"], "type": row["type"], "org": row["orgId"]}
-        ledger_path.write_text(json.dumps(ledger, indent=1))
-        if row["linked"]:
-            j.ok("POST", "/rest/api/3/issueLink", {"type": {"name": "Problem/Incident"}, "outwardIssue": {"key": ledger["earlier"]}, "inwardIssue": {"key": key}})
-        if row["status"] == "done":
-            ts = j.ok("GET", f"/rest/api/3/issue/{key}/transitions?expand=transitions.fields")["transitions"]
-            done = next((t for t in ts if t["to"]["statusCategory"]["key"] == "done"), None)
-            if done:
-                fields = {"resolution": {"name": "Done"}} if "resolution" in (done.get("fields") or {}) else None
-                j.ok("POST", f"/rest/api/3/issue/{key}/transitions", {"transition": {"id": done["id"]}, **({"fields": fields} if fields else {})})
+        created[rid] = {"key": key, "kind": row["kind"], "truth": row["truth"], "type": row["type"], "org": row["orgId"], "post_done": False}
+        save()
+        post_steps(row, key)
+        created[rid]["post_done"] = True
+        save()
     manifest = {"project": a.project, "fixture": a.fixture, "compression": a.compression, "mapping": p["mapping"],
                 "seeded": len(created), "dropped": p["dropped"], "preserved": len(p["preserved"]), "startedAt": t_start}
     (ROOT / "evidence" / f"seed-manifest-{a.project}-{time.strftime('%Y%m%d-%H%M')}.json").write_text(json.dumps(manifest, indent=1))
