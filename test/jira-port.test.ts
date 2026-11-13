@@ -48,8 +48,9 @@ const RAW = {
 };
 
 describe('RestJiraPort', () => {
-  it('maps a search row: request type and orgs from schema-found fields, ADF to text, link direction from the other side', async () => {
-    const { jira, calls } = port((c) => (c.path === '/rest/api/3/field' ? ok(FIELDS) : ok({ issues: [RAW] })));
+  it('maps an issue: request type and orgs from schema-found fields, ADF to text, links by the documented issue view', async () => {
+    const raw = { ...RAW, fields: { ...RAW.fields, issuelinks: [{ type: { name: 'Problem/Incident' }, inwardIssue: { key: 'SUP-1' } }, { type: { name: 'Problem/Incident' }, outwardIssue: { key: 'SUP-9' } }] } };
+    const { jira, calls } = port((c) => (c.path === '/rest/api/3/field' ? ok(FIELDS) : ok(c.path.startsWith('/rest/api/3/issue/') ? raw : { issues: [raw] })));
     const s = await jira.getIssue('SUP-7');
     expect(s).toMatchObject({
       key: 'SUP-7',
@@ -60,21 +61,29 @@ describe('RestJiraPort', () => {
       serviceKey: '12',
       orgs: [{ id: '3', name: 'Acme' }],
       reporter: { accountId: 'c-1', accountType: 'customer' },
-      links: [{ typeName: 'Problem/Incident', otherKey: 'SUP-1', direction: 'inward' }],
+      // `inwardIssue` = this issue reads "is caused by" SUP-1; `outwardIssue` = this issue "causes" SUP-9.
+      links: [
+        { typeName: 'Problem/Incident', otherKey: 'SUP-1', direction: 'inward' },
+        { typeName: 'Problem/Incident', otherKey: 'SUP-9', direction: 'outward' },
+      ],
       createdMs: Date.parse('2026-11-14T09:59:00.000Z'),
     });
-    const search = calls.find((c) => c.path === '/rest/api/3/search/jql')!;
-    expect((search.body as { fields: string[] }).fields).toEqual(expect.arrayContaining(['customfield_10010', 'customfield_10002']));
+    // One issue is a direct (consistent) read, never search: the executor re-reads its own writes.
+    const get = calls.find((c) => c.path.startsWith('/rest/api/3/issue/SUP-7?fields='))!;
+    expect(get.method).toBe('GET');
+    expect(get.path).toContain('customfield_10010');
+    expect(get.path).toContain('customfield_10002');
+    expect(calls.some((c) => c.path === '/rest/api/3/search/jql')).toBe(false);
     // the field list is read once per port
     await jira.getIssue('SUP-7');
     expect(calls.filter((c) => c.path === '/rest/api/3/field')).toHaveLength(1);
   });
 
-  it('an internal issue has no request type (serviceKey null); a missing key throws', async () => {
+  it('an internal issue has no request type (serviceKey null); a missing key is a 404 JiraError, not a crash', async () => {
     const internal = { ...RAW, fields: { ...RAW.fields, customfield_10010: null } };
-    const { jira } = port((c) => (c.path === '/rest/api/3/field' ? ok(FIELDS) : ok({ issues: (c.body as { jql: string }).jql.includes('SUP-7') ? [internal] : [] })));
+    const { jira } = port((c) => (c.path === '/rest/api/3/field' ? ok(FIELDS) : c.path.startsWith('/rest/api/3/issue/SUP-7') ? ok(internal) : { status: 404, retryAfterSec: null, body: {} }));
     expect((await jira.getIssue('SUP-7')).serviceKey).toBeNull();
-    await expect(jira.getIssue('SUP-8')).rejects.toThrow(/not found/);
+    await expect(jira.getIssue('SUP-8')).rejects.toMatchObject({ status: 404, outcome: 'FATAL' });
   });
 
   it('getIssues drops anything that is not an issue key before it reaches JQL, and chunks by 50', async () => {

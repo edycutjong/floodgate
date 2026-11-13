@@ -33,12 +33,13 @@ export interface Transport {
 export type Outcome = 'OK' | 'RETRY' | 'UNKNOWN' | 'FATAL';
 
 /**
- * 2xx → OK. 429 / 503 → RETRY (honour Retry-After). Other 5xx and transport errors on a WRITE → UNKNOWN: the write may
- * have committed, so the caller re-reads before retrying (never a blind second POST). 5xx on a read → RETRY. 4xx → FATAL.
+ * 2xx → OK. 429 → RETRY (honour Retry-After): the only answer that proves a write did not happen. Any 5xx (503
+ * included) and transport errors on a WRITE → UNKNOWN: the write may have committed, so the caller re-reads before
+ * retrying (never a blind second POST). 5xx on a read → RETRY. 4xx → FATAL.
  */
 export function classify(status: number, isWrite: boolean): Outcome {
   if (status >= 200 && status < 300) return 'OK';
-  if (status === 429 || status === 503) return 'RETRY';
+  if (status === 429) return 'RETRY';
   if (status >= 500 || status === 0) return isWrite ? 'UNKNOWN' : 'RETRY';
   return 'FATAL';
 }
@@ -95,14 +96,15 @@ export interface RawHistory {
 export class JiraClient {
   constructor(private readonly t: Transport) {}
 
-  private async call<T>(method: Method, path: PathT, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  /** `read: true` for a POST that only reads (JQL search): its failures are retryable, never "maybe written". */
+  private async call<T>(method: Method, path: PathT, body?: unknown, headers?: Record<string, string>, read = method === 'GET'): Promise<T> {
     let res: HttpResult;
     try {
       res = await this.t.request(method, path, body, headers);
     } catch (e) {
-      throw new JiraError(method === 'GET' ? 'RETRY' : 'UNKNOWN', 0, renderPath(path), null, String(e));
+      throw new JiraError(read ? 'RETRY' : 'UNKNOWN', 0, renderPath(path), null, String(e));
     }
-    const outcome = classify(res.status, method !== 'GET');
+    const outcome = classify(res.status, !read);
     if (outcome !== 'OK') throw new JiraError(outcome, res.status, renderPath(path), res.retryAfterSec, res.body);
     return res.body as T;
   }
@@ -140,6 +142,8 @@ export class JiraClient {
         'POST',
         p`/rest/api/3/search/jql`,
         { jql, fields, maxResults: pageSize, ...(nextPageToken ? { nextPageToken } : {}) },
+        undefined,
+        true,
       );
       for (const i of page.issues ?? []) yield i;
       nextPageToken = page.nextPageToken;
@@ -164,6 +168,11 @@ export class JiraClient {
    */
   async createIssueLink(typeName: string, outwardKey: string, inwardKey: string): Promise<void> {
     await this.call('POST', p`/rest/api/3/issueLink`, { type: { name: typeName }, outwardIssue: { key: outwardKey }, inwardIssue: { key: inwardKey } });
+  }
+
+  /** One issue's fields by a direct (consistent) read. */
+  async getIssueFields(key: string, fields: readonly string[]): Promise<{ id: string; key: string; fields: Record<string, unknown> }> {
+    return this.call('GET', p`/rest/api/3/issue/${key}?fields=${fields.join(',')}`);
   }
 
   async getIssueLinks(key: string) {

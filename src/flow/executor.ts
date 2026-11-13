@@ -22,6 +22,7 @@ export const UNKNOWN_SETTLE_MS = 180_000;
 export const BUDGET_MS = 700_000;
 export const ORDER_RETRY_SEC = 15;
 export const PROPERTY = 'floodgate';
+export const LINK_DIRECTION = 'LINK_DIRECTION: the request does not read as "is caused by" the parent; nothing was posted. Check the link type\'s inward/outward wording';
 
 export interface JobEvent {
   jobId: string;
@@ -402,15 +403,21 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     let step = effectiveStep(it);
 
     if (step === 'PENDING') {
-      const linked = snap.links.some((l) => l.typeName === cfg.linkTypeName && l.direction === 'inward' && l.otherKey === parentKey);
-      if (!linked) {
+      const toParent = snap.links.filter((l) => l.typeName === cfg.linkTypeName && l.otherKey === parentKey);
+      if (toParent.length && !toParent.some((l) => l.direction === 'inward')) return fail(it, LINK_DIRECTION);
+      if (!toParent.length) {
         // Nothing written yet for this request: it must still be what the lead approved.
         if (snap.statusCategory === 'done') return skip(it, 'CHANGED_STATUS');
-        if (snap.links.some((l) => l.typeName === cfg.linkTypeName && l.direction === 'inward' && l.otherKey !== parentKey)) return skip(it, 'LINKED_ELSEWHERE');
-        if (snapshot && snap.serviceKey !== null && !snapshot.serviceSet.includes(snap.serviceKey)) return skip(it, 'SERVICE_CHANGED');
+        if (snap.links.some((l) => l.typeName === cfg.linkTypeName && l.otherKey !== parentKey)) return skip(it, 'LINKED_ELSEWHERE');
+        if (snapshot && (snap.serviceKey === null || !snapshot.serviceSet.includes(snap.serviceKey))) return skip(it, 'SERVICE_CHANGED');
         if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'OPTED_OUT');
         const w = await attempt(it, 'LINK', () => jira.createLink(cfg.linkTypeName, parentKey, it.issueKey));
         if (w === 'held' || w === 'ok') return w;
+        // Verify before any customer-visible write: the request must now read as "is caused by" the parent.
+        const back = await readOrFail(it, () => jira.getIssue(it.issueKey));
+        if (back === 'ok') return 'ok';
+        snap = back.v;
+        if (!snap.links.some((l) => l.typeName === cfg.linkTypeName && l.direction === 'inward' && l.otherKey === parentKey)) return fail(it, LINK_DIRECTION);
       }
       await store.updateItem(jobId, it.issueKey, { step: 'LINKED', unknownOp: null, unknownAtMs: null, updatedMs: now() });
       it = { ...it, step: 'LINKED' };
@@ -446,8 +453,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
         if (!already) {
           const ts = await readOrFail(it, () => jira.getTransitions(it.issueKey));
           if (ts === 'ok') return 'ok';
-          const t = ts.v.find((x) => x.name === cfg.pendingTransition);
-          if (!t) note = 'NO_TRANSITION';
+          // D3: folding never closes a request. A "waiting" transition that lands in a done status is not taken.
+          const t = ts.v.find((x) => x.name === cfg.pendingTransition && x.toStatusCategory !== 'done');
+          if (!t) note = ts.v.some((x) => x.name === cfg.pendingTransition) ? 'TRANSITION_WOULD_CLOSE' : 'NO_TRANSITION';
           else if (snap.statusId !== t.toStatusId) {
             const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id), { postStatus: t.toStatusId });
             if (w === 'held' || w === 'ok') return w;
@@ -485,7 +493,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     let step = effectiveStep(it);
 
     if (step === 'PENDING') {
-      if (!snap.links.some((l) => l.direction === 'inward' && l.otherKey === parentKey)) return skip(it, 'NOT_LINKED');
+      if (!snap.links.some((l) => l.typeName === cfg.linkTypeName && l.direction === 'inward' && l.otherKey === parentKey)) return skip(it, 'NOT_LINKED');
       if (snap.statusCategory === 'done') return skip(it, 'ALREADY_CLOSED');
       if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'HELD');
       const since = it.postUpdatedMs ?? 0;

@@ -40,11 +40,13 @@ export function foldFromSnapshot(snap: Pick<PreviewSnapshot, 'rows'>, sFold: num
 }
 
 export function toReq(i: IssueSnapshot, ledger: { serviceKey: string; isCustomer: boolean; orgIds: string[] } | undefined, claimedBy: string | undefined, linkType: string): Req {
-  const inward = i.links.find((l) => l.direction === 'inward' && l.typeName === linkType);
+  // D4 "not already linked": ANY link of the type, either direction (refusing more never folds wrongly, and it does not
+  // depend on the unverified direction mapping).
+  const inward = i.links.find((l) => l.typeName === linkType);
   const isFloodgate = i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX));
   return {
     key: i.key,
-    service: ledger?.serviceKey ?? i.serviceKey ?? '',
+    service: i.serviceKey ?? ledger?.serviceKey ?? '', // current request type first: a type changed since arrival leaves the set
     createdMs: i.createdMs,
     summary: i.summary,
     description: i.description,

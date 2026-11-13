@@ -340,4 +340,42 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('cascade-x'))!.status).toBe('DONE');
     expect((await h.store.getJob('cascade-x'))!.nTotal).toBe(4);
   });
+
+  describe('fail closed (a2a r03)', () => {
+    it('a link that lands the wrong way round is caught by the re-read: no reply, no transition, item FAILED', async () => {
+      const h = await harness();
+      const { jobId, keys } = await approvedFold(h, 3);
+      const real = h.jira.createLink.bind(h.jira);
+      h.jira.createLink = async (type, parent, child) => {
+        await real(type, parent, child);
+        const c = h.jira.issues.get(child)!.snap.links.find((l) => l.otherKey === parent)!;
+        c.direction = 'outward'; // Jira stored "request causes parent"
+      };
+      await h.run(jobId);
+      expect(ops(h, 'postPublicComment')).toEqual([]);
+      expect(ops(h, 'transition')).toEqual([]);
+      for (const k of keys) expect((await h.store.items(jobId)).find((i) => i.issueKey === k)!).toMatchObject({ step: 'FAILED' });
+      expect((await h.store.items(jobId))[0]!.lastError).toMatch(/LINK_DIRECTION/);
+    });
+
+    it('a request whose type was cleared after Approve is skipped, never linked', async () => {
+      const h = await harness();
+      const { jobId, keys } = await approvedFold(h, 2);
+      h.jira.issues.get(keys[0]!)!.snap.serviceKey = null;
+      await h.run(jobId);
+      expect(ops(h, 'createLink').map((w) => w.key)).toEqual([keys[1]]);
+      expect((await h.store.items(jobId)).find((i) => i.issueKey === keys[0])!.skipReason).toBe('SERVICE_CHANGED');
+    });
+
+    it('D3: a "waiting" transition that lands in a done status is never taken', async () => {
+      const h = await harness();
+      const { jobId, keys } = await approvedFold(h, 2);
+      const real = h.jira.getTransitions.bind(h.jira);
+      h.jira.getTransitions = async (key) => (await real(key)).map((t) => (t.name === 'Wait on incident' ? { ...t, toStatusCategory: 'done' } : t));
+      await h.run(jobId);
+      expect(ops(h, 'transition')).toEqual([]);
+      expect(ops(h, 'postPublicComment').map((w) => w.key).sort()).toEqual([...keys].sort());
+      for (const i of await h.store.items(jobId)) expect(i.skipReason).toBe('TRANSITION_WOULD_CLOSE');
+    });
+  });
 });

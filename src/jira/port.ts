@@ -67,9 +67,12 @@ export class RestJiraPort implements JiraPort {
     const rt = ids.requestType ? (f[ids.requestType] as { requestType?: { id?: string | number } } | null) : null;
     const orgs = ids.organizations ? ((f[ids.organizations] as { id: string | number; name?: string }[] | null) ?? []) : [];
     const links = ((f.issuelinks ?? []) as { type: { name: string }; inwardIssue?: { key: string }; outwardIssue?: { key: string } }[]).flatMap((l): IssueLinkInfo[] => {
-      // Jira reports the OTHER issue: `outwardIssue` set means this issue is the inward side ("is caused by" it).
-      if (l.outwardIssue) return [{ typeName: l.type.name, otherKey: l.outwardIssue.key, direction: 'inward' as const }];
-      if (l.inwardIssue) return [{ typeName: l.type.name, otherKey: l.inwardIssue.key, direction: 'outward' as const }];
+      // Issue view (Jira's documented linking model): an entry holding `inwardIssue` reads "this issue <type.inward>
+      // that issue", so this issue is on the INWARD side ("is caused by" it); `outwardIssue` = this issue is the outward
+      // side ("causes" it). Unverified live: the executor re-reads every link it creates and stops before any customer
+      // write if the request does not read as "is caused by" the parent, and the gate refuses ANY link of the type.
+      if (l.inwardIssue) return [{ typeName: l.type.name, otherKey: l.inwardIssue.key, direction: 'inward' as const }];
+      if (l.outwardIssue) return [{ typeName: l.type.name, otherKey: l.outwardIssue.key, direction: 'outward' as const }];
       return [];
     });
     const reporter = f.reporter as RawUser | null | undefined;
@@ -98,10 +101,13 @@ export class RestJiraPort implements JiraPort {
     return out;
   }
 
+  /**
+   * One issue by a direct read, not search: search is eventually consistent, and the executor re-reads to decide
+   * whether its own write landed. A missing issue is a JiraError (404, FATAL), so the item fails instead of the run.
+   */
   async getIssue(key: string): Promise<IssueSnapshot> {
-    const [hit] = await this.getIssues([key]);
-    if (!hit) throw new Error(`issue ${key} not found`);
-    return hit;
+    const [ids, fields] = [await this.fieldIds(), await this.fieldList()];
+    return this.snapshot(await this.c.getIssueFields(key, fields), ids);
   }
 
   async getIssues(keys: readonly string[]): Promise<IssueSnapshot[]> {

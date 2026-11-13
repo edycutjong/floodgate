@@ -30,6 +30,7 @@ describe('classify', () => {
     [201, true, 'OK'],
     [429, true, 'RETRY'],
     [503, false, 'RETRY'],
+    [503, true, 'UNKNOWN'], // a 503 does not prove a write did not commit: only 429 does
     [500, true, 'UNKNOWN'],
     [502, false, 'RETRY'],
     [404, false, 'FATAL'],
