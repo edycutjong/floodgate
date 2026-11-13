@@ -138,3 +138,16 @@ describe('subtract-only paths (Rovo suggestions, lead Exclude, LLM split)', () =
     expect(keySetHash(['SUP-2'])).not.toBe(keySetHash(['SUP-2', 'SUP-3']));
   });
 });
+
+describe('later previews of a storm that already folded members', () => {
+  it('score against the approved members, never against the leftovers (a lone unrelated request is not 1.0)', () => {
+    const outage = req('Login authentication outage', { description: 'SSO login fails for everyone.', linked: true, linkedTo: 'SUP-1' });
+    const unrelated = req('Expense reimbursement receipt correction', { description: 'Please fix the receipt amount on my claim.' });
+    const input = { candidates: [outage, unrelated], stormService: 'login', sigma: new Set(['login']), t0: T0, scorer: DEFAULT_SCORER };
+    expect(buildPreview(input).fold.map((r) => r.key)).toEqual([unrelated.key]); // the defect: it is its own centroid
+    const p = buildPreview({ ...input, anchors: [outage.key] });
+    expect(p.fold).toEqual([]);
+    expect(p.refused.find((r) => r.key === unrelated.key)!.code).toBe('NOT_SIMILAR');
+    expect(p.refused.find((r) => r.key === outage.key)!.code).toBe('LINKED');
+  });
+});

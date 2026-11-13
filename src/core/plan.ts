@@ -16,6 +16,12 @@ export interface PreviewInput {
   sigma: ReadonlySet<string>;
   t0: number;
   scorer: ScorerConfig;
+  /**
+   * Requests this storm has already folded (linked to its parent, or claimed by one of its jobs). They stay refused
+   * (LINKED) and become the centroid: without them a later preview would be scored against the leftovers (the decoys
+   * refused last time plus late arrivals), and the leftovers would define the incident.
+   */
+  anchors?: readonly string[];
 }
 
 export interface Row {
@@ -78,7 +84,9 @@ export function buildPreview(input: PreviewInput): Preview {
     else passed.push(r);
   }
 
-  const c = centroid(passed.map((r) => vec.get(r.key)!));
+  // Once a lead has approved members of this storm, they ARE the incident: the centroid comes from them alone.
+  const anchored = (input.anchors ?? []).filter((k) => vec.has(k)).map((k) => vec.get(k)!);
+  const c = centroid(anchored.length ? anchored : passed.map((r) => vec.get(r.key)!));
   const fold: Row[] = [];
   const stormIsHowTo = c ? readsAsHowTo(byKey.get(c.medoidKey)!.summary) : false;
   const cText = c ? withoutCodes(c) : null;

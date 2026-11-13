@@ -87,7 +87,17 @@ export async function computePreview(
   const byKey = new Map(issues.map((i) => [i.key, i]));
   const sigma = [...new Set([storm.serviceKey, ...extraServices])];
   const scorer = { sFold: cfg.sFold, sNear: cfg.sNear, sFoldFloor: cfg.sFoldFloor, sTextMin: cfg.sTextMin };
-  const p = buildPreview({ candidates: cands, stormService: storm.serviceKey, sigma: new Set(sigma), t0: storm.t0Ms, scorer });
+  // Members this storm already folded anchor the centroid (see PreviewInput.anchors): claimed by one of its jobs, or
+  // linked to its parent with the configured type.
+  const ownJobs = new Set((await store.jobsForStorm(storm.stormId)).map((j) => j.jobId));
+  const anchors = cands
+    .filter((r) => {
+      const c = claims[r.key];
+      if (c !== undefined && ownJobs.has(c)) return true;
+      return storm.parentKey !== null && byKey.get(r.key)!.links.some((l) => l.typeName === cfg.linkTypeName && l.otherKey === storm.parentKey);
+    })
+    .map((r) => r.key);
+  const p = buildPreview({ candidates: cands, stormService: storm.serviceKey, sigma: new Set(sigma), t0: storm.t0Ms, scorer, anchors });
 
   const reqBy = new Map(cands.map((r) => [r.key, r]));
   const fmt = (ms: number) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
