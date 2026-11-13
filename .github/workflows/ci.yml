@@ -18,6 +18,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Seeder plan (Python, offline)
+        run: npm run test:seeder
       - name: Decoy-storm suite (fails on any false fold)
         run: npm run sim -- --check
       - name: Custom UI build

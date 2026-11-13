@@ -94,7 +94,7 @@ def jql_str(x: str) -> str:
 def must(res: tuple[int, object], what: str) -> object:
     status, out = res
     if not 200 <= status < 300:
-        raise SystemExit(f"could not {what}: {status} {str(out)[:200]} (V13: the app or token needs customer-management rights)")
+        raise SystemExit(f"could not {what}: {status} {str(out)[:200]} (the account needs permission to manage customers and organizations in this service project)")
     return out
 
 
@@ -188,7 +188,7 @@ def main() -> int:
 
     env = load_env(Path.home() / ".config" / "atlassian" / "forge.env")
     if not env.get("FORGE_EMAIL") or not env.get("FORGE_API_TOKEN"):
-        print("~/.config/atlassian/forge.env missing FORGE_EMAIL / FORGE_API_TOKEN (HUMAN-TODO #1)", file=sys.stderr)
+        print("~/.config/atlassian/forge.env missing FORGE_EMAIL / FORGE_API_TOKEN (create an Atlassian API token first)", file=sys.stderr)
         return 2
     portal = load_env(Path.home() / ".config" / "atlassian" / "demo-portal.env")
     j = Jira(a.site, env["FORGE_EMAIL"], env["FORGE_API_TOKEN"])
@@ -222,11 +222,15 @@ def main() -> int:
 
     existing = j.ok("POST", "/rest/api/3/search/jql", {"jql": f'project = "{jql_str(a.project)}" AND labels = {DEMO_LABEL}', "maxResults": 1, "fields": ["key"]})
     ledger_path = ROOT / "evidence" / f"seed-ledger-{a.project}.json"
-    ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {"rows": {}}
+    ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {"rows": {}, "fixture": a.fixture, "compression": a.compression}
+    if (ledger.get("fixture"), ledger.get("compression")) != (a.fixture, a.compression):
+        raise SystemExit(f"{ledger_path.name} belongs to fixture {ledger.get('fixture')} at compression {ledger.get('compression')}; "
+                         "finish that run with the same flags or move the ledger away")
 
     def save() -> None:
         ledger_path.write_text(json.dumps(ledger, indent=1))
-    if existing.get("issues") and not ledger["rows"] and not a.force:
+    resumable = bool(ledger["rows"] or ledger.get("probe") or ledger.get("earlier"))
+    if existing.get("issues") and not resumable and not a.force:
         raise SystemExit(f"{a.project} already has {DEMO_LABEL} issues; use --force to seed again")
     project = j.ok("GET", f"/rest/api/3/project/{a.project}")
 
@@ -249,7 +253,7 @@ def main() -> int:
             else:
                 found = j.ok("GET", f"/rest/api/3/user/search?query={urllib.parse.quote(email)}")
                 if not found:
-                    raise SystemExit(f"customer {email}: {status} {str(out)[:200]} (V5)")
+                    raise SystemExit(f"could not create or find customer {email}: {status} {str(out)[:200]}")
                 accts.append(found[0]["accountId"])
         must(j.call("POST", f"/rest/servicedeskapi/organization/{org_id}/user", {"accountIds": accts}), f"add customers to {name}")
         must(j.call("POST", f"/rest/servicedeskapi/servicedesk/{sd}/customer", {"accountIds": accts}), "add customers to the service desk")
@@ -279,13 +283,13 @@ def main() -> int:
             j.ok("PUT", f"/rest/api/3/issue/{key}", {"update": {"labels": [{"add": DEMO_LABEL}, {"add": tag}]}})
         return key
 
-    # ---- identity probe (V10/V13): the reporter must be the customer, never the admin
+    # ---- identity probe: the reporter must be the customer, never the admin
     probe_acct = customers["corvid"][-1]
     probe_key = ledger.get("probe") or raise_row(
         {"rowId": "probe", "type": p["mapping"]["general"], "summary": "Floodgate identity probe", "description": "Seeder check. Safe to delete."}, probe_acct)
     rep = j.ok("GET", f"/rest/servicedeskapi/request/{probe_key}")["reporter"]["accountId"]
     if rep != probe_acct:
-        raise SystemExit("Floodgate's demo needs permission to raise requests for customers on this site (V10)")
+        raise SystemExit("Floodgate's demo needs permission to raise requests for customers on this site")
     ledger["probe"] = probe_key
     save()
 
@@ -294,7 +298,7 @@ def main() -> int:
         types = j.ok("GET", f"/rest/api/3/issuetype/project?projectId={project['id']}")
         it = next((t for n in ("Problem", "Incident", "Task") for t in types if t["name"] == n and not t.get("subtask")), None)
         if not it:
-            raise SystemExit("no internal issue type for the parent (V20)")
+            raise SystemExit("no internal issue type (Problem, Incident or Task) for the parent")
         ledger["earlier"] = j.ok("POST", "/rest/api/3/issue", {"fields": {
             "project": {"id": project["id"]}, "issuetype": {"id": it["id"]}, "summary": "Earlier SSO problem (demo)",
             "labels": [DEMO_LABEL]}})["key"]
@@ -313,13 +317,16 @@ def main() -> int:
                 ts = j.ok("GET", f"/rest/api/3/issue/{key}/transitions?expand=transitions.fields")["transitions"]
                 done = next((t for t in ts if t["to"]["statusCategory"]["key"] == "done"), None)
                 if not done:
-                    raise SystemExit(f"{key}: no transition to Done for the already-resolved decoy (V18)")
+                    raise SystemExit(f"{key}: no transition to Done for the already-resolved decoy")
                 fields = {"resolution": {"name": "Done"}} if "resolution" in (done.get("fields") or {}) else None
                 j.ok("POST", f"/rest/api/3/issue/{key}/transitions", {"transition": {"id": done["id"]}, **({"fields": fields} if fields else {})})
 
     # ---- arrivals on the fixture schedule
     rr = {k: 0 for k in customers}
-    t_start = time.time()
+    if "t_start" not in ledger:  # a resumed run keeps the original clock, so the storm keeps its shape
+        ledger["t_start"] = time.time()
+        save()
+    t_start = ledger["t_start"]
     created = ledger["rows"]
     for row in p["rows"]:
         rid = str(row["rowId"])
