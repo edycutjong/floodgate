@@ -202,6 +202,11 @@ export class JiraClient {
     return r.values.map((v) => v.accountId);
   }
 
+  async getIssueProjectId(issueKey: string): Promise<string> {
+    const r = await this.call<{ fields: { project: { id: string } } }>('GET', p`/rest/api/3/issue/${issueKey}?fields=project`);
+    return String(r.fields.project.id);
+  }
+
   async getProject(projectIdOrKey: string) {
     return this.call<{ id: string; key: string; name: string; projectTypeKey: string; style?: string }>('GET', p`/rest/api/3/project/${projectIdOrKey}`);
   }

@@ -56,7 +56,11 @@ resolver.define('runSpike', async ({ payload, context }) => {
   await ensureSchema();
   const { requestKey, doTransition } = payload as { requestKey: string; doTransition?: boolean };
   if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(requestKey ?? '')) throw new Error('requestKey must look like SUP-123');
-  const probeId = `spike-${Date.now()}`;
+  // Never trust inputs: the request must live in THIS project (as the viewer sees it), or the app would write to
+  // another project's customer request.
+  const issueProjectId = await asUser().getIssueProjectId(requestKey);
+  if (issueProjectId !== project.id) throw new Error(`${requestKey} is not in ${project.key}`);
+  const probeId = spikeProbeId(project.id);
   const steps = await runSpike(asApp(), { probeId, requestKey, projectId: project.id, doTransition: Boolean(doTransition) });
   return { probeId, steps };
 });
@@ -64,10 +68,17 @@ resolver.define('runSpike', async ({ payload, context }) => {
 resolver.define('getSpike', async ({ payload, context }) => {
   const project = projectOf(context as ResolverContext);
   await requirePermission(project.key, 'ADMINISTER_PROJECTS');
-  return { steps: await readSteps(String((payload as { probeId: string }).probeId)) };
+  const probeId = String((payload as { probeId: string }).probeId ?? '');
+  if (!probeId.startsWith(spikeProbeId(project.id, ''))) throw new Error('probe belongs to another project');
+  return { steps: await readSteps(probeId) };
 });
 
 export const handler = resolver.getDefinitions();
+
+/** Probe ids carry the project id so getSpike can only read its own project's rows. */
+export function spikeProbeId(projectId: string, suffix: string = String(Date.now())): string {
+  return `spike-${projectId}-${suffix}`;
+}
 
 // ---------------------------------------------------------------- triggers
 interface IssueEvent {
