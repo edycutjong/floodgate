@@ -80,6 +80,9 @@ export interface SeedState {
   probeKey?: string;
   earlierKey?: string;
   removed?: number;
+  /** Organizations this seeder created (only these are deleted by Remove demo data; organizations are site-wide). */
+  orgsCreated?: string[];
+  removal?: { keys: string[]; storms: string[]; next: number };
   requestedBy: string;
 }
 
@@ -106,6 +109,7 @@ export async function startSeed(
   const cur = await deps.store.getSeed(who.projectId);
   if (cur && SEED_RUNNING.includes(cur.step)) throw new SeedConflict(cur.step === 'REMOVING' ? 'Demo data is being removed' : 'A demo storm is already being seeded');
   if (cur && cur.step === 'DONE') throw new SeedConflict('This project already has a demo storm. Remove demo data first, then seed again.');
+  if (cur && cur.step === 'FAILED') throw new SeedConflict('The last demo seeding stopped. Retry it, or Remove demo data first.');
   const now = deps.now();
   const state: SeedState = { compression, portalEmail, requestedBy: who.accountId };
   const row: SeedProgress = {
@@ -140,8 +144,9 @@ export async function retrySeed(deps: SeedDeps, projectId: string): Promise<Seed
 
 export async function startRemoval(deps: SeedDeps, projectId: string, accountId: string): Promise<SeedProgress> {
   const cur = await deps.store.getSeed(projectId);
-  if (cur && SEED_RUNNING.includes(cur.step) && cur.step !== 'REMOVING' && cur.leaseUntilMs > deps.now())
+  if (cur && SEED_RUNNING.includes(cur.step) && cur.step !== 'REMOVING')
     throw new SeedConflict('Seeding is still running. Wait for it to finish (or fail), then remove the demo data.');
+  if (cur && cur.step === 'REMOVING' && cur.leaseUntilMs > deps.now()) throw new SeedConflict('Demo data is already being removed');
   for (const s of await deps.store.listStorms(projectId, 200))
     if (s.isDemo)
       for (const j of await deps.store.jobsForStorm(s.stormId))
@@ -214,6 +219,9 @@ export async function runSeed(deps: SeedDeps, ev: SeedEvent, owner: string = ran
         await deps.push(ev, Math.max(1, Math.floor((waitMs - HANDOVER_LEAD_MS) / 1000)));
         return { outcome: 'CONTINUE', step: p.step };
       }
+      // Hold the lease through the wait, so nobody else picks the job up while this worker sleeps on it.
+      if (!(await deps.store.claimSeed(ev.projectId, owner, deps.now(), waitMs + SEED_LEASE_MS))) return { outcome: 'LEASED', step: p.step };
+      p = (await deps.store.getSeed(ev.projectId))!;
       await deps.sleep(waitMs);
     }
   } catch (e) {
@@ -262,10 +270,17 @@ async function stepOnce(deps: SeedDeps, p: SeedProgress, st: SeedState, save: Sa
   }
 }
 
-/** Fill a required request-type field from its first allowed value; null when it cannot be filled. */
-function fillValue(f: { validValues: string[]; schemaType: string }): unknown {
-  if (!f.validValues.length) return null;
-  return f.schemaType === 'array' ? [{ id: f.validValues[0] }] : { id: f.validValues[0] };
+/**
+ * Fill a required request-type field: selects take their first allowed value; free text, numbers and dates get a
+ * labelled demo default; anything else (users, cascades, attachments) cannot be filled → null, the type is skipped.
+ */
+export function fillValue(f: { validValues: string[]; schemaType: string }, nowMs: number): unknown {
+  if (f.validValues.length) return f.schemaType === 'array' ? [{ id: f.validValues[0] }] : { id: f.validValues[0] };
+  if (f.schemaType === 'string') return 'Demo data (Floodgate)';
+  if (f.schemaType === 'number') return 1;
+  if (f.schemaType === 'date') return new Date(nowMs).toISOString().slice(0, 10);
+  if (f.schemaType === 'datetime') return new Date(nowMs).toISOString();
+  return null;
 }
 
 async function preflight(deps: SeedDeps, p: SeedProgress, st: SeedState, save: Save): Promise<StepResult> {
@@ -288,7 +303,7 @@ async function preflight(deps: SeedDeps, p: SeedProgress, st: SeedState, save: S
     let ok = true;
     for (const f of fields) {
       if (!f.required || f.fieldId === 'summary' || f.fieldId === 'description') continue;
-      const v = fillValue(f);
+      const v = fillValue(f, deps.now());
       if (v === null) ok = false;
       else fill[f.fieldId] = v;
     }
@@ -299,7 +314,7 @@ async function preflight(deps: SeedDeps, p: SeedProgress, st: SeedState, save: S
   const names = Object.keys(types);
   if (names.length < 2)
     throw new SeedStop(
-      `Floodgate's demo needs at least two request types in this project that it can fill in${skipped.length ? ` (skipped: ${skipped.join(', ')}, which have required fields without a default)` : ''}.`,
+      `Floodgate's demo needs at least two request types in this project.${skipped.length ? ` Skipped: ${skipped.join(', ')} (required fields Floodgate cannot fill in).` : ''}`,
     );
   // The false-storm cap counts what is already on the site (last 20 min), plus the identity probe at the clock start.
   const now = deps.now();
@@ -325,18 +340,21 @@ async function orgs(deps: SeedDeps, st: SeedState, save: Save): Promise<StepResu
   const known = new Map((await deps.jsm.listOrganizations()).map((o) => [o.name, o.id]));
   const orgIds = { ...(st.orgIds ?? {}) };
   const linked = new Set(st.orgsLinked ?? []);
+  const created = [...(st.orgsCreated ?? [])];
   for (const org of ORG_IDS) {
     if (!orgIds[org]) {
-      orgIds[org] = known.get(ORGS[org].name) ?? (await deps.jsm.createOrganization(ORGS[org].name));
-      await save({}, { ...st, orgIds, orgsLinked: [...linked] });
+      const existing = known.get(ORGS[org].name);
+      orgIds[org] = existing ?? (await deps.jsm.createOrganization(ORGS[org].name));
+      if (!existing) created.push(orgIds[org]!);
+      await save({}, { ...st, orgIds, orgsLinked: [...linked], orgsCreated: created });
     }
     if (!linked.has(org)) {
       await deps.jsm.addOrganizationToServiceDesk(st.serviceDeskId!, orgIds[org]!);
       linked.add(org);
-      await save({}, { ...st, orgIds, orgsLinked: [...linked] });
+      await save({}, { ...st, orgIds, orgsLinked: [...linked], orgsCreated: created });
     }
   }
-  await save({ step: 'CUSTOMERS' }, { ...st, orgIds, orgsLinked: [...linked] });
+  await save({ step: 'CUSTOMERS' }, { ...st, orgIds, orgsLinked: [...linked], orgsCreated: created });
   return 'next';
 }
 
@@ -521,37 +539,55 @@ async function arrivals(deps: SeedDeps, p: SeedProgress, st: SeedState, save: Sa
   return wake === Infinity ? 'next' : { waitUntil: wake };
 }
 
+/**
+ * Remove demo data. Touches only what the seeder made: issues labelled `floodgate-demo` or in this job's item ledger,
+ * the parents of storms whose every member is one of those (a real storm that happened while the demo profile was on
+ * is left alone, even though it is stamped demo), and the organizations this job created. The key list is fixed on the
+ * first pass and deletion resumes by index, so a timeout never re-deletes or forgets what it has done.
+ */
 async function removal(deps: SeedDeps, p: SeedProgress, st: SeedState, save: Save): Promise<StepResult> {
-  let removed = st.removed ?? 0;
-  const parents = (await deps.store.listStorms(p.projectId, 200)).filter((s) => s.isDemo);
-  const keys = new Set<string>();
-  for (let pass = 0; pass < 3; pass++) {
-    const found = await deps.jira.findByLabel(p.projectId, DEMO_LABEL);
-    const batch = [...found, ...parents.map((s) => s.parentKey).filter((k): k is string => !!k)].filter((k) => !keys.has(k));
-    if (!batch.length) break;
-    for (const k of batch) {
-      await deps.jsm.deleteIssue(k);
-      keys.add(k);
-      removed++;
-      if (removed % 10 === 0) await save({ doneCount: removed }, { ...st, removed });
+  let state = st;
+  if (!state.removal) {
+    const demo = new Set<string>(await deps.jira.findByLabel(p.projectId, DEMO_LABEL));
+    for (const it of await deps.store.seedItems(p.seedJobId)) if (it.issueKey) demo.add(it.issueKey);
+    const ledger = await deps.store.ledger(p.projectId, 0);
+    const storms: string[] = [];
+    const parents: string[] = [];
+    for (const s of await deps.store.listStorms(p.projectId, 200)) {
+      if (!s.isDemo) continue;
+      const end = s.subsidedMs ?? deps.now();
+      const members = new Set(ledger.filter((a) => a.serviceKey === s.serviceKey && a.createdMs >= s.t0Ms && a.createdMs <= end).map((a) => a.issueKey));
+      for (const j of await deps.store.jobsForStorm(s.stormId)) for (const it of await deps.store.items(j.jobId)) members.add(it.issueKey);
+      if (members.size === 0 || ![...members].every((k) => demo.has(k))) continue;
+      storms.push(s.stormId);
+      if (s.parentKey) parents.push(s.parentKey);
     }
+    state = { ...state, removal: { keys: [...demo, ...parents.filter((k) => !demo.has(k))], storms, next: 0 } };
+    await save({ doneCount: 0, total: state.removal!.keys.length }, state);
   }
-  // Seeded issue keys from the item ledger too (the label index can lag behind fresh creates).
-  for (const it of await deps.store.seedItems(p.seedJobId))
-    if (it.issueKey && !keys.has(it.issueKey)) {
-      await deps.jsm.deleteIssue(it.issueKey);
-      keys.add(it.issueKey);
-      removed++;
-    }
-  await deps.store.forgetArrivals(p.projectId, [...keys]);
-  for (const s of parents) if (s.phase !== 'DISMISSED' && s.phase !== 'CLOSED') await deps.store.updateStorm(s.stormId, { phase: 'DISMISSED' });
-  const names = new Set(ORG_IDS.map((o) => ORGS[o].name));
-  const ids = new Set(Object.values(st.orgIds ?? {}));
-  for (const o of await deps.jsm.listOrganizations()) if (ids.has(o.id) || names.has(o.name)) await deps.jsm.deleteOrganization(o.id);
+  const r = state.removal!;
+  for (let i = r.next; i < r.keys.length; i++) {
+    await deps.jsm.deleteIssue(r.keys[i]!);
+    r.next = i + 1;
+    if (r.next % 10 === 0) await save({ doneCount: r.next }, { ...state, removed: r.next });
+  }
+  await deps.store.forgetArrivals(p.projectId, r.keys);
+  for (const id of r.storms) {
+    const s = await deps.store.getStorm(id);
+    if (s && s.phase !== 'DISMISSED' && s.phase !== 'CLOSED') await deps.store.updateStorm(id, { phase: 'DISMISSED' });
+  }
+  const created = new Set(state.orgsCreated ?? []);
+  for (const o of await deps.jsm.listOrganizations()) if (created.has(o.id)) await deps.jsm.deleteOrganization(o.id);
   const cfg = await deps.store.getConfig(p.projectId);
   if (cfg) await deps.store.upsertConfig({ ...cfg, demoCompression: null, updatedAt: deps.now() });
-  await deps.store.audit({ atMs: deps.now(), actor: st.requestedBy, action: 'DEMO_REMOVED', stormId: null, detail: `${removed} demo issues deleted, organizations removed; demo customer accounts remain (Jira has no delete API)` });
-  await save({ step: 'REMOVED', doneCount: removed, total: removed }, { ...st, removed });
+  await deps.store.audit({
+    atMs: deps.now(),
+    actor: state.requestedBy,
+    action: 'DEMO_REMOVED',
+    stormId: null,
+    detail: `${r.keys.length} demo issues deleted, ${r.storms.length} demo storm(s) dismissed, ${created.size} demo organization(s) removed; demo customer accounts remain (Jira has no delete API)`,
+  });
+  await save({ step: 'REMOVED', doneCount: r.keys.length, total: r.keys.length }, { ...state, removed: r.keys.length, removal: undefined, orgsCreated: [], orgIds: {}, orgsLinked: [] });
   return 'next';
 }
 

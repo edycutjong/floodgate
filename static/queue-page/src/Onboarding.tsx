@@ -81,7 +81,7 @@ export function FirstRun() {
   };
   if (!o) return <p className="muted">{err ?? 'Checking this project…'}</p>;
   const seed = o.seed;
-  const canSeed = o.demoReady && o.canAdminProject && !running && (!seed || seed.step === 'REMOVED' || seed.step === 'FAILED');
+  const canSeed = o.demoReady && o.canAdminProject && !running && (!seed || seed.step === 'REMOVED');
   const hasDemo = seed && seed.step !== 'REMOVED';
   return (
     <section className="first-run" aria-labelledby="fr-h">

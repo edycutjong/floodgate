@@ -8,7 +8,7 @@ import * as app from '../src/app';
 import type { AppDeps } from '../src/app';
 import { FALSE_STORM_CAP, windowPeak } from '../src/core/seed-plan';
 import { computePreview } from '../src/flow/preview';
-import { FIXTURE, SEED_BUDGET_MS, SeedConflict, SeedStop, runSeed, retrySeed, seedView, startRemoval, startSeed, tagFor, type SeedDeps, type SeedEvent } from '../src/flow/seeder';
+import { FIXTURE, SEED_BUDGET_MS, fillValue, SeedConflict, SeedStop, runSeed, retrySeed, seedView, startRemoval, startSeed, tagFor, type SeedDeps, type SeedEvent } from '../src/flow/seeder';
 import { harness, type Harness } from './support/harness';
 import { FakeJsm } from './support/fake-jsm';
 import { job, storm } from './support/builders';
@@ -175,12 +175,12 @@ describe('in-app seeder', () => {
   it('preflight: needs two fillable request types and the link type; required selects are filled from their first value', async () => {
     const w = await world((_h, jsm) => {
       jsm.types = jsm.types.slice(0, 3);
-      jsm.types[1]!.fields.push({ fieldId: 'customfield_1', required: true, validValues: [], schemaType: 'string' });
-      jsm.types[2]!.fields.push({ fieldId: 'customfield_1', required: true, validValues: [], schemaType: 'string' });
+      jsm.types[1]!.fields.push({ fieldId: 'customfield_1', required: true, validValues: [], schemaType: 'user' });
+      jsm.types[2]!.fields.push({ fieldId: 'customfield_1', required: true, validValues: [], schemaType: 'any' });
     });
     await startSeed(w.sd, WHO, {});
     expect((await w.drain()).at(-1)).toBe('FAILED');
-    expect((await seedView(w.h.store, '10000'))!.lastError).toMatch(/at least two request types .*skipped: Billing, Invoices & PDF export/);
+    expect((await seedView(w.h.store, '10000'))!.lastError).toMatch(/^Floodgate's demo needs at least two request types in this project\. Skipped: Billing, Invoices & PDF export/);
 
     const w2 = await world((_h, jsm) => {
       jsm.types = jsm.types.slice(0, 2);
@@ -282,5 +282,49 @@ describe('in-app seeder', () => {
     await w.h.store.insertStorm(storm({ stormId: 's-demo', isDemo: true }));
     await w.h.store.insertJob(job({ jobId: 'j-run', stormId: 's-demo', status: 'RUNNING' }));
     await expect(startRemoval(w.sd, '10000', 'lead-1')).rejects.toThrow(/still running/);
+  });
+
+  it('required free-text, number and date fields get labelled demo defaults; users and unknown schemas cannot be filled', () => {
+    const now = Date.UTC(2026, 11, 1);
+    expect(fillValue({ validValues: [], schemaType: 'string' }, now)).toBe('Demo data (Floodgate)');
+    expect(fillValue({ validValues: [], schemaType: 'number' }, now)).toBe(1);
+    expect(fillValue({ validValues: [], schemaType: 'date' }, now)).toBe('2026-12-01');
+    expect(fillValue({ validValues: ['7'], schemaType: 'array' }, now)).toEqual([{ id: '7' }]);
+    expect(fillValue({ validValues: [], schemaType: 'user' }, now)).toBeNull();
+  });
+
+  it('a FAILED seeding can only be retried or removed (a fresh start would leave the first run behind)', async () => {
+    const w = await world((_h, jsm) => (jsm.reporterOverride = 'app-floodgate'));
+    await startSeed(w.sd, WHO, {});
+    await w.drain();
+    await expect(startSeed(w.sd, WHO, {})).rejects.toThrow(/Retry it, or Remove demo data first/);
+    await startRemoval(w.sd, '10000', 'lead-1');
+    expect((await w.drain()).at(-1)).toBe('REMOVED');
+    expect([...w.h.jira.issues.values()].filter((i) => i.snap.labels.includes('floodgate-demo'))).toEqual([]);
+  });
+
+  it('Remove demo data is refused while seeding runs, even when the lease looks free', async () => {
+    const w = await world();
+    const p = await startSeed(w.sd, WHO, {});
+    await w.h.store.putSeed({ ...p, step: 'PHASE1', leaseOwner: null, leaseUntilMs: 0 });
+    await expect(startRemoval(w.sd, '10000', 'lead-1')).rejects.toThrow(/still running/);
+  });
+
+  it('Remove demo data leaves a real storm and a pre-existing organization alone', async () => {
+    const w = await world((_h, jsm) => jsm.orgs.set('77', 'Acme Freight'));
+    await startSeed(w.sd, WHO, {});
+    await w.drain();
+    const demo = (await w.h.store.listStorms('10000', 5))[0]!;
+    // A real storm on another request type while the demo profile was on (stamped isDemo by the project profile).
+    w.h.jira.addRequest({ key: 'SUP-1', summary: 'real outage', serviceKey: '5', createdMs: w.h.now() });
+    await w.h.store.recordArrival({ issueId: 'id-SUP-1', issueKey: 'SUP-1', projectId: '10000', serviceKey: '5', createdMs: w.h.now(), reporterId: 'c', isCustomer: true, orgIds: [], via: 'trigger' }, w.h.now());
+    await w.h.store.insertStorm(storm({ stormId: 's-real', serviceKey: '5', isDemo: true, t0Ms: w.h.now() - 1000, detectedMs: w.h.now(), parentKey: 'SUP-2' }));
+    w.h.jira.addRequest({ key: 'SUP-2', summary: 'real parent', serviceKey: null });
+    await startRemoval(w.sd, '10000', 'lead-1');
+    expect((await w.drain()).at(-1)).toBe('REMOVED');
+    expect(w.h.jira.issues.has('SUP-1') && w.h.jira.issues.has('SUP-2')).toBe(true);
+    expect((await w.h.store.getStorm('s-real'))!.phase).toBe('OPEN');
+    expect((await w.h.store.getStorm(demo.stormId))!.phase).toBe('DISMISSED');
+    expect([...w.jsm.orgs.entries()]).toEqual([['77', 'Acme Freight']]);
   });
 });
