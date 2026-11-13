@@ -74,6 +74,55 @@ describe('preview set algebra', () => {
   });
 });
 
+describe('universe construction (§1.2)', () => {
+  const T = Date.UTC(2026, 11, 2, 14, 0);
+  let m = 500;
+  const r = (summary: string, patch: Partial<Req> = {}): Req => ({
+    key: `SUP-${++m}`, service: 'login', createdMs: T + m * 1000, summary, description: '', statusCategory: 'new',
+    linked: false, labels: [], isCustomer: true, orgId: 'acme', ...patch,
+  });
+  const seeds = ['SSO login fails AUTH-502 for everyone', 'Login fails with AUTH-502 after redirect', 'AUTH-502 on SSO login page'].map((s) => r(s));
+  const nearBilling = r('SSO login fails AUTH-502 when opening billing', { service: 'billing' });
+  const farBilling = r('Invoice VAT number missing', { service: 'billing' });
+  const old = r('SSO login fails AUTH-502', { createdMs: T - 25 * 3600_000 });
+  const pvU = buildPreview({ candidates: [...seeds, nearBilling, farBilling, old], stormService: 'login', sigma: new Set(['login']), t0: T, scorer: DEFAULT_SCORER });
+  it('a look-alike on another service enters U via s_near, and is then refused SERVICE', () => {
+    expect(pvU.via[nearBilling.key]).toBe('near');
+    expect(pvU.refused.find((x) => x.key === nearBilling.key)?.code).toBe('SERVICE');
+  });
+  it('an unrelated request on another service stays out of U', () => expect(pvU.universe).not.toContain(farBilling.key));
+  it('requests created before t0 − 24 h stay out of U', () => expect(pvU.universe).not.toContain(old.key));
+  it('a ticked service joins U by type even when it scores below s_near', () => {
+    const p2 = buildPreview({ candidates: [...seeds, farBilling], stormService: 'login', sigma: new Set(['login', 'billing']), t0: T, scorer: DEFAULT_SCORER });
+    expect(p2.via[farBilling.key]).toBe('sigma');
+  });
+  it('closed requests never seed the centroid: an all-closed storm service gives no centroid and no fold', () => {
+    const closed = seeds.map((x) => ({ ...x, statusCategory: 'done' as const }));
+    const p3 = buildPreview({ candidates: [...closed, nearBilling], stormService: 'login', sigma: new Set(['login']), t0: T, scorer: DEFAULT_SCORER });
+    expect(p3.centroidKey).toBeNull();
+    expect(p3.fold).toHaveLength(0);
+    expect(p3.universe).not.toContain(nearBilling.key);
+  });
+});
+
+describe('code-only guard edge', () => {
+  const T = Date.UTC(2026, 11, 3, 14, 0);
+  const mk = (key: string, summary: string, description = ''): Req => ({
+    key, service: 'login', createdMs: T + 1000, summary, description, statusCategory: 'new', linked: false, labels: [], isCustomer: true,
+  });
+  const storm = ['SSO login fails AUTH-502', 'Cannot sign in AUTH-502 SSO', 'Login broken AUTH-502 for all users', 'SSO sign in error AUTH-502'].map((s, i) => mk(`SUP-${i + 1}`, s));
+  const probe = mk('SUP-9', 'AUTH-502 incident report request', 'Please send the written report for the AUTH-502 incident.');
+  const run = (sTextMin: number) => buildPreview({ candidates: [...storm, probe], stormService: 'login', sigma: new Set(['login']), t0: T, scorer: { ...DEFAULT_SCORER, sFold: 0, sTextMin } });
+  it('refuses exactly when the code-free score is below s_text_min, and never adds a key', () => {
+    const t = run(1).refused.find((x) => x.key === 'SUP-9')!.textScore!;
+    expect(run(t + 1e-9).fold.map((x) => x.key)).not.toContain('SUP-9');
+    expect(run(t - 1e-9).fold.map((x) => x.key)).toContain('SUP-9');
+    // whatever s_text_min is, the fold set only shrinks as it rises
+    const a = new Set(run(0).fold.map((x) => x.key));
+    for (const k of run(0.5).fold.map((x) => x.key)) expect(a.has(k)).toBe(true);
+  });
+});
+
 describe('subtract-only paths (Rovo suggestions, lead Exclude, LLM split)', () => {
   it('subtract never adds (property)', () => {
     fc.assert(

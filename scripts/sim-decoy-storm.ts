@@ -121,6 +121,16 @@ export function simulate(
   const loginArr = reqs.filter((r) => r.service === 'login' && r.createdMs <= run.tDetect!);
   const membersAtDetect = loginArr.filter((r) => isStorm(r.key) && r.createdMs >= p2 - 1).length;
 
+  // Code-only guard accounting: what the score threshold alone would have folded, and the guard's margin.
+  const guarded = pv.refused.filter((x) => x.codeOnly);
+  const guardDecoys = guarded.filter((x) => !isStorm(x.key));
+  const codeOnlyGuard = {
+    decoysAboveSFoldStoppedOnlyByGuard: guardDecoys.filter((x) => x.score >= scorer.sFold).length,
+    maxDecoyTextScore: round3(Math.max(-1, ...guardDecoys.map((x) => x.textScore ?? -1))),
+    marginToSTextMin: round3(scorer.sTextMin - Math.max(-1, ...guardDecoys.map((x) => x.textScore ?? -1))),
+    membersRefusedByGuard: guarded.filter((x) => isStorm(x.key)).length,
+  };
+
   return {
     set,
     mode,
@@ -158,6 +168,7 @@ export function simulate(
       combined: cm((k) => fold.has(k), allKeys),
     },
     nonStormTypePeakVelocity: peak,
+    codeOnlyGuard,
   };
 }
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -185,7 +196,8 @@ if (require.main === module) {
               `${tag.padEnd(28)} detect +${r.detectSecIntoPhase2}s t0 ${r.t0SecVsPhase2}s U=${r.universe} G=${r.gatePass} fold=${r.folded} ` +
                 `recall=${(r.recall170 * 100).toFixed(1)}% FF=${r.falseFolds} beforeStorm(members)=${r.trueMembersRefusedBeforeStorm} ` +
                 `terse=${r.terseFolded}/8 traps=${r.trapsFolded}/6 maxDecoy=${r.maxDecoyScore} p5member=${r.p5MemberScore} ` +
-                `billing-ticked: misfiled ${r.billingTicked.misfiledFolded}/3, FF ${r.billingTicked.falseFolds} · peak non-storm v=${JSON.stringify(r.nonStormTypePeakVelocity)}`,
+                `billing-ticked: misfiled ${r.billingTicked.misfiledFolded}/3, FF ${r.billingTicked.falseFolds} · ` +
+                `guard: ${r.codeOnlyGuard.decoysAboveSFoldStoppedOnlyByGuard} decoys ≥ sFold stopped, margin ${r.codeOnlyGuard.marginToSTextMin}, members refused ${r.codeOnlyGuard.membersRefusedByGuard}`,
             );
             if (r.falseFolds > 0 || r.billingTicked.falseFolds > 0) failures.push(`${tag}: false folds`);
             if (!noCode && r.recall170 < 0.9) failures.push(`${tag}: recall ${r.recall170}`);

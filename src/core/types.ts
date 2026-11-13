@@ -66,6 +66,8 @@ export interface ScorerConfig {
   /**
    * Code-only guard: a request that shares the storm's error code must ALSO describe the same symptom — its similarity
    * with every error/HTTP code removed must reach sTextMin, else it is refused (refuse-only rule, never folds).
+   * On fixture seed B the two token-sharing decoys score above sFold (up to 0.249): this guard is the ONLY barrier
+   * there, so the sim reports its margin (`codeOnlyGuard.marginToSTextMin`) and the test suite requires it > 0.
    */
   sTextMin: number;
 }

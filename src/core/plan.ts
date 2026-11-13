@@ -9,7 +9,7 @@ import { readsAsHowTo } from './text';
 import type { RefusalCode, Req, ScorerConfig } from './types';
 
 export interface PreviewInput {
-  /** Candidate requests: the project's requests created in [t0 − 24 h, now] (JQL universe merged with the ledger). */
+  /** Candidate requests: the project's requests created in [t0 − 24 h, now] (JQL universe combined with the ledger). */
   candidates: readonly Req[];
   stormService: string;
   /** Σ (always contains stormService). */

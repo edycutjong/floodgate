@@ -112,6 +112,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -157,7 +163,7 @@
    "decoyScores": [
     {
      "kind": "decoy_token",
-     "s": 0.065
+     "s": 0.064
     },
     {
      "kind": "decoy_howto",
@@ -173,7 +179,7 @@
     },
     {
      "kind": "decoy_token",
-     "s": 0.007
+     "s": 0.01
     }
    ],
    "billingTicked": {
@@ -206,6 +212,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": -1,
+    "marginToSTextMin": 1.16,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -298,6 +310,12 @@
    "nonStormTypePeakVelocity": {
     "invoices": 3,
     "billing": 5
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 1,
+    "maxDecoyTextScore": 0.131,
+    "marginToSTextMin": 0.029,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -392,6 +410,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -484,6 +508,12 @@
    "nonStormTypePeakVelocity": {
     "other": 4,
     "billing": 7
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -575,6 +605,12 @@
    },
    "nonStormTypePeakVelocity": {
     "other": 7
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -669,6 +705,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -714,7 +756,7 @@
    "decoyScores": [
     {
      "kind": "decoy_token",
-     "s": 0.065
+     "s": 0.064
     },
     {
      "kind": "decoy_howto",
@@ -730,7 +772,7 @@
     },
     {
      "kind": "decoy_token",
-     "s": 0.007
+     "s": 0.01
     }
    ],
    "billingTicked": {
@@ -763,6 +805,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": -1,
+    "marginToSTextMin": 1.16,
+    "membersRefusedByGuard": 0
    }
   },
   {
@@ -855,6 +903,12 @@
    "nonStormTypePeakVelocity": {
     "invoices": 3,
     "billing": 5
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 1,
+    "maxDecoyTextScore": 0.131,
+    "marginToSTextMin": 0.029,
+    "membersRefusedByGuard": 2
    }
   },
   {
@@ -949,6 +1003,12 @@
     "integrations": 3,
     "invoices": 3,
     "billing": 4
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -1041,6 +1101,12 @@
    "nonStormTypePeakVelocity": {
     "other": 4,
     "billing": 7
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   },
   {
@@ -1132,6 +1198,12 @@
    },
    "nonStormTypePeakVelocity": {
     "other": 7
+   },
+   "codeOnlyGuard": {
+    "decoysAboveSFoldStoppedOnlyByGuard": 0,
+    "maxDecoyTextScore": 0.115,
+    "marginToSTextMin": 0.045,
+    "membersRefusedByGuard": 3
    }
   }
  ]

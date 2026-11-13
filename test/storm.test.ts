@@ -83,11 +83,12 @@ describe('onset rule (complexity §1.1 cases a–g)', () => {
   });
   it('(e) ramp began before T_detect − 2W → t0 = first qualifying arrival ≥ T_detect − 2W', () => {
     const s = at(13, 0);
-    const slow = dense(s, 60, 50_000); // 50 s apart for ~50 min: 18 per W, crosses early
-    const td = slow[30]!; // pretend the check froze T_detect late in the ramp
+    const slow = dense(s, 60, 50_000); // one every 50 s for ~50 min
+    const td = slow[40]!; // 33 min 20 s into the ramp, so T_detect − 2W = s + 3 min 20 s: the ramp began before it
     const t0 = onset(slow, td, b, W);
-    expect(t0).toBeGreaterThanOrEqual(td - 2 * W);
-    expect(t0).toBe(slow.find((t) => t >= td - 2 * W));
+    expect(td - 2 * W).toBeGreaterThan(s);
+    expect(t0).toBeGreaterThan(slow[0]!);
+    expect(t0).toBe(slow[4]); // first arrival at or after s + 200 s
   });
   it('(f) burst inside 12 s → t0 = first arrival of the burst (fallback interval)', () => {
     const burst = dense(at(14, 0), 12, 1_000);
@@ -113,6 +114,23 @@ describe('onset rule (complexity §1.1 cases a–g)', () => {
     const later = [...a, ...dense(a[29]! + 60_000, 40, 10_000)];
     expect(onset(later, td, b, W)).toBe(onset(a, td, b, W));
   });
+  it.each([
+    ['production', W],
+    ['demo (W / 10)', demoProfile(10).windowMs],
+  ])('%s profile: cases (a)–(d) and (g) scale with W', (_name, w) => {
+    const d = w / 3;
+    const u = w / 15; // one "minute" at this profile
+    const s = at(14, 0);
+    const exp = (a: number[]) => onset(a, detect(a, 12, w)!, b, w);
+    expect(exp(dense(s, 30, (40 * u) / 60))).toBe(s); // (a)
+    expect(exp([s - 2 * d, ...dense(s, 20, u / 2)])).toBe(s); // (b)
+    const first = dense(s, 6, u / 2);
+    expect(exp([...first, ...dense(first[5]! + 2 * d, 10, u / 3)])).toBe(s); // (c)
+    expect(exp([...dense(s - 1.5 * w - 2 * u, 5, u / 2), ...dense(s, 20, u / 2)])).toBe(s); // (d)
+    const g = [s, s + u, s + 2 * u, s + 6 * u, s + 7 * u, s + 8 * u, ...dense(s + 16 * u, 9, u / 2)];
+    expect(exp(g)).toBe(s); // (g)
+  });
+
   it('demo profile: same cases scale with W / 10', () => {
     const w = demoProfile(10).windowMs;
     const s = at(14, 0);

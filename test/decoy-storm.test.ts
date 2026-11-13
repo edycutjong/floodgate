@@ -32,6 +32,7 @@ describe.each(['A', 'B'] as const)('decoy storm, seed %s', (set) => {
         expect(r.billingTicked.falseFolds).toBe(0);
         expect(r.recall170).toBeGreaterThanOrEqual(0.9);
         expect(r.trueMembersRefusedBeforeStorm).toBe(0);
+        expect(r.codeOnlyGuard.marginToSTextMin).toBeGreaterThan(0);
       });
     }
   }
