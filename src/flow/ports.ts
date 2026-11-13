@@ -14,6 +14,8 @@ export interface IssueLinkInfo {
 
 export interface IssueSnapshot {
   key: string;
+  /** Stable issue id (keys change when an issue moves projects). Absent in some fakes: callers fall back to the key. */
+  id?: string;
   projectId: string;
   summary: string;
   description: string;

@@ -1,0 +1,341 @@
+/**
+ * The app layer: every resolver, trigger, consumer and schedule as a plain function over ports (Store, JiraPort,
+ * queues, the viewer's permissions). `src/index.ts` only binds these to Forge; tests drive them with the in-memory
+ * store and the fake Jira. Authorization is decided here, from Jira's answer about the viewer — never from inputs.
+ */
+import { randomUUID } from 'node:crypto';
+import type { JiraPort, IssueSnapshot } from './flow/ports';
+import type { JobEvent } from './flow/executor';
+import { runJob, type RunResult } from './flow/executor';
+import { evaluateService, stormConfigOf } from './flow/detect';
+import { computePreview, type PreviewResult } from './flow/preview';
+import { approveFold, cancelRemaining, pauseJob, resumeJob, retryFailed, type ApproveInput } from './flow/approve';
+import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from './flow/cascade';
+import { getHistory, getReport } from './flow/report';
+import { threshold } from './core/storm';
+import { defaultConfig, TERMINAL_JOB, type Job, type ProjectConfig, type Store, type Storm } from './store/types';
+
+export const AGENT_PERMS = ['LINK_ISSUES', 'ADD_COMMENTS', 'TRANSITION_ISSUES'] as const;
+export type Permission = 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS' | (typeof AGENT_PERMS)[number];
+export const RECONCILE_EVERY_MS = 15_000;
+export const RECONCILE_HOLD_MS = 60_000;
+export const RECONCILE_LOOKBACK_MS = 20 * 60_000;
+/** A RUNNING job whose heartbeat is older than this is revived by the janitor (the lease decides who writes). */
+export const STALE_JOB_MS = 2 * 60_000;
+
+export type SeedEvent = { kind: 'migrate' } | { kind: 'reconcile'; projectId: string };
+
+export interface AppDeps {
+  store: Store;
+  /** As the app. Customer-visible writes happen only inside an approved job. */
+  jira: JiraPort;
+  now: () => number;
+  pushFold: (ev: JobEvent, delaySec: number) => Promise<void>;
+  pushSeed: (ev: SeedEvent, delaySec: number) => Promise<void>;
+}
+
+export interface Viewer {
+  accountId: string;
+  projectId: string;
+  projectKey: string;
+  /** Jira's answer for THIS viewer (GET mypermissions as the user). */
+  permissions: (keys: readonly Permission[]) => Promise<Record<string, boolean>>;
+}
+
+export class Forbidden extends Error {}
+export class NotFound extends Error {}
+
+async function require(v: Viewer, keys: readonly Permission[]): Promise<void> {
+  if (!v.accountId) throw new Forbidden('Sign in to use Floodgate');
+  const got = await v.permissions(keys);
+  const missing = keys.filter((k) => !got[k]);
+  if (missing.length) throw new Forbidden(`You need ${missing.join(', ')} on ${v.projectKey}`);
+}
+const requireAgent = (v: Viewer) => require(v, AGENT_PERMS);
+
+export async function configFor(store: Store, projectId: string, projectKey: string, nowMs: number): Promise<ProjectConfig> {
+  const c = await store.getConfig(projectId);
+  if (c) return c;
+  const d = defaultConfig(projectId, projectKey, nowMs);
+  await store.upsertConfig(d);
+  return d;
+}
+
+/** A storm id from the client must belong to the viewer's project, or the viewer could act on another project. */
+async function stormIn(store: Store, v: Viewer, stormId: unknown): Promise<Storm> {
+  const s = typeof stormId === 'string' ? await store.getStorm(stormId) : null;
+  if (!s || s.projectId !== v.projectId) throw new NotFound('No such storm in this project');
+  return s;
+}
+async function jobIn(store: Store, v: Viewer, jobId: unknown): Promise<Job> {
+  const j = typeof jobId === 'string' ? await store.getJob(jobId) : null;
+  if (!j) throw new NotFound('No such job');
+  await stormIn(store, v, j.stormId);
+  return j;
+}
+
+// ------------------------------------------------------------------ ledger feed
+
+export type IngestResult = 'RECORDED' | 'DUPLICATE' | 'NOT_A_REQUEST' | 'NOT_WATCHED';
+
+/**
+ * One issue → the ledger → the detector. Only portal requests count (an internal parent has no request type, so
+ * Floodgate's own parents never feed velocity). Projects are watched once Floodgate has a config row for them.
+ */
+export async function ingest(deps: AppDeps, snap: IssueSnapshot, via: 'trigger' | 'reconcile'): Promise<IngestResult> {
+  if (snap.serviceKey === null) return 'NOT_A_REQUEST';
+  const cfg = await deps.store.getConfig(snap.projectId);
+  if (!cfg) return 'NOT_WATCHED';
+  const now = deps.now();
+  const fresh = await deps.store.recordArrival(
+    {
+      issueId: snap.id ?? snap.key,
+      issueKey: snap.key,
+      projectId: snap.projectId,
+      serviceKey: snap.serviceKey,
+      createdMs: snap.createdMs || now,
+      reporterId: snap.reporter.accountId,
+      isCustomer: snap.reporter.accountType === 'customer',
+      orgIds: snap.orgs.map((o) => o.id),
+      via,
+    },
+    now,
+  );
+  if (!fresh) return 'DUPLICATE';
+  await evaluateService(deps.store, cfg, snap.serviceKey, now, { isDemo: cfg.demoCompression !== null });
+  return 'RECORDED';
+}
+
+/** Projects already known not to be service projects, per warm function instance (saves one read per issue). */
+const notServiceProjects = new Set<string>();
+
+export interface CreatedEvent {
+  issue?: { id?: string; key?: string; fields?: { project?: { id?: string; projectTypeKey?: string } } };
+}
+
+export async function onIssueCreated(deps: AppDeps, ev: CreatedEvent): Promise<IngestResult | 'SKIPPED'> {
+  const key = ev.issue?.key;
+  const projectId = ev.issue?.fields?.project?.id ? String(ev.issue.fields.project.id) : '';
+  if (!key || !projectId) return 'SKIPPED';
+  const type = ev.issue?.fields?.project?.projectTypeKey;
+  if ((type && type !== 'service_desk') || notServiceProjects.has(projectId)) return 'SKIPPED';
+  // Filter on the config row first: no REST read for issues in projects Floodgate does not watch.
+  if (!(await deps.store.getConfig(projectId))) {
+    if (type !== 'service_desk') notServiceProjects.add(projectId);
+    return 'NOT_WATCHED';
+  }
+  const [snap] = await deps.jira.getIssues([key]);
+  if (!snap) {
+    console.warn(`onIssueCreated: ${key} not readable as the app, dropped (the reconcile pass will retry)`);
+    return 'SKIPPED';
+  }
+  return ingest(deps, { ...snap, id: snap.id ?? ev.issue?.id }, 'trigger');
+}
+
+/** Reconcile: the last 20 minutes of the project by JQL, so a missed or late trigger never loses an arrival. */
+export async function reconcile(deps: AppDeps, projectId: string): Promise<{ seen: number; recorded: number }> {
+  const now = deps.now();
+  const cfg = await deps.store.getConfig(projectId);
+  if (!cfg) return { seen: 0, recorded: 0 };
+  let recorded = 0;
+  const rows = await deps.jira.searchIssues(projectId, now - RECONCILE_LOOKBACK_MS);
+  for (const s of rows) if ((await ingest(deps, s, 'reconcile')) === 'RECORDED') recorded++;
+  // Activity also moves without arrivals (SUBSIDED): re-evaluate every service with a live storm.
+  for (const s of await deps.store.listStorms(projectId, 50))
+    if (s.activity === 'ACTIVE' && s.phase !== 'DISMISSED' && s.phase !== 'CLOSED')
+      await evaluateService(deps.store, cfg, s.serviceKey, deps.now(), { isDemo: s.isDemo });
+  await deps.store.upsertConfig({ ...cfg, lastReconcileAt: deps.now(), reconcileInflightUntil: null, updatedAt: deps.now() });
+  return { seen: rows.length, recorded };
+}
+
+// ------------------------------------------------------------------ queue page
+
+export interface Gauge {
+  serviceKey: string;
+  count: number;
+  threshold: number;
+}
+
+export async function getState(deps: AppDeps, v: Viewer) {
+  await require(v, ['BROWSE_PROJECTS']);
+  const now = deps.now();
+  const cfg = await configFor(deps.store, v.projectId, v.projectKey, now);
+  const sc = stormConfigOf(cfg);
+  const [vel, storms] = [await deps.store.velocities(v.projectId, now - sc.windowMs, now), await deps.store.listStorms(v.projectId, 20)];
+  const live = storms.filter((s) => s.phase !== 'CLOSED' && s.phase !== 'DISMISSED');
+  const gauges: Gauge[] = Object.entries(vel).map(([serviceKey, count]) => {
+    const s = live.find((x) => x.serviceKey === serviceKey);
+    return { serviceKey, count, threshold: s?.threshold ?? threshold(0, sc) };
+  });
+  const active = [];
+  for (const s of live) {
+    const jobs = await deps.store.jobsForStorm(s.stormId);
+    active.push({ storm: s, jobs: jobs.map(jobView) });
+  }
+  // Reconcile-on-open: never inside this resolver (it must return fast); one claimant pushes the event.
+  let reconciling = false;
+  if ((cfg.lastReconcileAt === null || now - cfg.lastReconcileAt > RECONCILE_EVERY_MS) && (await deps.store.claimReconcile(v.projectId, now, RECONCILE_HOLD_MS))) {
+    await deps.pushSeed({ kind: 'reconcile', projectId: v.projectId }, 0);
+    reconciling = true;
+  }
+  const can = await v.permissions(AGENT_PERMS);
+  return {
+    project: { id: v.projectId, key: v.projectKey },
+    windowMin: sc.windowMs / 60_000,
+    demo: cfg.demoCompression !== null,
+    gauges,
+    active,
+    canAct: AGENT_PERMS.every((k) => can[k]),
+    lastReconcileAt: cfg.lastReconcileAt,
+    reconciling,
+    at: now,
+  };
+}
+
+export const jobView = (j: Job) => ({
+  jobId: j.jobId,
+  kind: j.kind,
+  status: j.status,
+  proposedBy: j.proposedBy,
+  approvedBy: j.approvedBy,
+  total: j.nTotal,
+  done: j.nDone,
+  skipped: j.nSkipped,
+  failed: j.nFailed,
+  reply: j.replyCanonical,
+  startedMs: j.startedMs,
+  finishedMs: j.finishedMs,
+  terminal: TERMINAL_JOB.includes(j.status),
+});
+
+export async function getPreview(deps: AppDeps, v: Viewer, input: { stormId?: unknown; serviceSet?: unknown }): Promise<PreviewResult> {
+  await require(v, ['BROWSE_PROJECTS']);
+  const storm = await stormIn(deps.store, v, input.stormId);
+  const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
+  const extra = Array.isArray(input.serviceSet) ? input.serviceSet.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
+  return computePreview(deps, storm, cfg, extra);
+}
+
+export async function approve(deps: AppDeps, v: Viewer, input: Omit<ApproveInput, 'accountId'>) {
+  await requireAgent(v);
+  const snap = typeof input.previewId === 'string' ? await deps.store.getPreview(input.previewId) : null;
+  if (!snap) throw new NotFound('This preview is gone. Review the storm again.');
+  await stormIn(deps.store, v, snap.stormId);
+  return approveFold({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold }, { ...input, accountId: v.accountId });
+}
+
+export async function jobControl(deps: AppDeps, v: Viewer, input: { jobId?: unknown; op?: unknown }) {
+  await requireAgent(v);
+  const j = await jobIn(deps.store, v, input.jobId);
+  const d = { store: deps.store, push: deps.pushFold };
+  switch (input.op) {
+    case 'pause':
+      return { ok: await pauseJob(deps.store, j.jobId, v.accountId, deps.now()) };
+    case 'resume':
+      return { ok: await resumeJob(d, j.jobId, v.accountId, deps.now()) };
+    case 'cancel':
+      return { cancelled: await cancelRemaining(d, j.jobId, v.accountId, deps.now()) };
+    case 'retry':
+      return { retried: await retryFailed(d, j.jobId, v.accountId, deps.now()) };
+    default:
+      throw new Error('op must be pause, resume, cancel or retry');
+  }
+}
+
+export async function resolve(deps: AppDeps, v: Viewer, input: { stormId?: unknown; fixNote?: unknown }) {
+  await requireAgent(v);
+  const s = await stormIn(deps.store, v, input.stormId);
+  return resolveIncident({ store: deps.store, now: deps.now, push: deps.pushFold }, s.stormId, String(input.fixNote ?? ''), v.accountId);
+}
+
+export async function dismiss(deps: AppDeps, v: Viewer, input: { stormId?: unknown; what?: unknown }) {
+  await requireAgent(v);
+  const s = await stormIn(deps.store, v, input.stormId);
+  if (input.what === 'cascade') return { ok: await dismissCascade(deps.store, s.stormId, v.accountId, deps.now()) };
+  if (input.what === 'storm') {
+    await dismissStorm(deps.store, s.stormId, v.accountId, deps.now());
+    return { ok: true };
+  }
+  throw new Error('what must be cascade or storm');
+}
+
+export async function report(deps: AppDeps, v: Viewer, input: { stormId?: unknown }) {
+  await require(v, ['BROWSE_PROJECTS']);
+  if (input.stormId === undefined) return { history: await getHistory(deps.store, v.projectId) };
+  const s = await stormIn(deps.store, v, input.stormId);
+  const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
+  return { report: await getReport(deps.store, cfg, s.stormId) };
+}
+
+export async function explainRefusal(deps: AppDeps, v: Viewer, input: { issueKey?: unknown }) {
+  await require(v, ['BROWSE_PROJECTS']);
+  const key = typeof input.issueKey === 'string' && /^[A-Z][A-Z0-9_]*-\d+$/.test(input.issueKey) ? input.issueKey : null;
+  if (!key) throw new Error('issueKey must look like SUP-123');
+  const r = await deps.store.refusal(key);
+  if (!r) return { issueKey: key, refusal: null };
+  await stormIn(deps.store, v, r.stormId);
+  return { issueKey: key, refusal: r };
+}
+
+// ------------------------------------------------------------------ settings
+
+export const EDITABLE = ['windowMin', 'kMult', 'nMin', 'sFold', 'minutesPerRequest', 'linkTypeName', 'pendingTransition', 'doneTransition', 'parentIssueTypeId', 'demoCompression'] as const;
+
+export function validateSettings(cur: ProjectConfig, patch: Record<string, unknown>): ProjectConfig {
+  const next = { ...cur } as ProjectConfig & Record<string, unknown>;
+  for (const k of EDITABLE) if (k in patch) (next as Record<string, unknown>)[k] = patch[k];
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  if (!num(next.windowMin) || next.windowMin < 1 || next.windowMin > 240) throw new Error('Window must be 1–240 minutes');
+  if (!num(next.kMult) || next.kMult < 2) throw new Error('k must be at least 2');
+  if (!num(next.nMin) || next.nMin < 5) throw new Error('N_min must be at least 5');
+  if (!num(next.sFold) || next.sFold < cur.sFoldFloor || next.sFold > 1) throw new Error(`Fold threshold must be between ${cur.sFoldFloor} and 1`);
+  if (!num(next.minutesPerRequest) || next.minutesPerRequest <= 0 || next.minutesPerRequest > 240) throw new Error('Minutes per request must be 1–240');
+  if (typeof next.linkTypeName !== 'string' || !next.linkTypeName.trim()) throw new Error('Pick a link type');
+  if (next.demoCompression !== null && (!num(next.demoCompression) || (next.demoCompression as number) < 1 || (next.demoCompression as number) > 60)) throw new Error('Demo compression must be 1–60');
+  for (const k of ['pendingTransition', 'doneTransition', 'parentIssueTypeId'] as const) if (next[k] !== null && typeof next[k] !== 'string') throw new Error(`${k} must be text or empty`);
+  return next;
+}
+
+export async function getSettings(deps: AppDeps, v: Viewer) {
+  await require(v, ['BROWSE_PROJECTS']);
+  return configFor(deps.store, v.projectId, v.projectKey, deps.now());
+}
+
+export async function saveSettings(deps: AppDeps, v: Viewer, patch: Record<string, unknown>) {
+  await require(v, ['ADMINISTER_PROJECTS']);
+  const cur = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
+  const next = validateSettings(cur, patch ?? {});
+  next.updatedAt = deps.now();
+  await deps.store.upsertConfig(next);
+  await deps.store.audit({ stormId: null, atMs: deps.now(), actor: v.accountId, action: 'SETTINGS', detail: JSON.stringify(Object.keys(patch ?? {})) });
+  return next;
+}
+
+// ------------------------------------------------------------------ triggers, consumers, schedules
+
+/** avi:jira:updated:issue — only a Floodgate parent matters; anything else costs one SQL read and no REST call. */
+export async function onIssueUpdated(deps: AppDeps, ev: { issue?: { key?: string } }) {
+  const key = ev.issue?.key;
+  if (!key || !(await deps.store.stormByParent(key))) return 'NONE' as const;
+  return onParentUpdated(deps, key);
+}
+
+export function runFoldJob(deps: AppDeps, jobId: string): Promise<RunResult> {
+  return runJob({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold, owner: randomUUID() }, jobId);
+}
+
+/** Every 5 minutes: revive approved jobs nobody is running (a lost event, a dead worker after its lease ran out). */
+export async function janitor(deps: AppDeps): Promise<string[]> {
+  const now = deps.now();
+  const revived: string[] = [];
+  for (const j of await deps.store.liveJobs()) {
+    if (j.status === 'PAUSED') continue;
+    const waiting = j.resumeAtMs !== null && j.resumeAtMs > now;
+    const stale = j.heartbeatMs === null ? (j.approvedMs ?? 0) < now - STALE_JOB_MS : j.heartbeatMs < now - STALE_JOB_MS;
+    if (!waiting && stale) {
+      await deps.pushFold({ jobId: j.jobId }, 0);
+      revived.push(j.jobId);
+    }
+  }
+  return revived;
+}

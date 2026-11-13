@@ -5,15 +5,33 @@ import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import { JiraClient } from './jira/client';
 import { forgeTransport } from './jira/forge-transport';
+import { RestJiraPort } from './jira/port';
 import { ensureSchema } from './sql/migrations';
-import { recordArrival, velocities } from './ledger';
+import { SqlStore } from './store/sql';
+import { forgeExec } from './store/forge-exec';
 import { readSteps, recordStep, runSpike, SPIKE_LABEL } from './spike';
 import { assertRequestInProject, isRequestKey, probeBelongsTo, spikeProbeId, triggerProbeId } from './spike-scope';
-import { threshold } from './core/storm';
-import { PRODUCTION_STORM } from './core/types';
+import * as app from './app';
+import type { AppDeps, Permission, SeedEvent, Viewer } from './app';
+import type { JobEvent } from './flow/executor';
 
 const asApp = () => new JiraClient(forgeTransport('app'));
 const asUser = () => new JiraClient(forgeTransport('user'));
+
+/** The Diagnostics panel posts a public test comment: off unless `forge variables set FLOODGATE_DIAGNOSTICS on`. */
+const diagnosticsOn = () => process.env.FLOODGATE_DIAGNOSTICS === 'on';
+
+function deps(): AppDeps {
+  const fold = new Queue({ key: 'fold-queue' });
+  const seed = new Queue({ key: 'seed-queue' });
+  return {
+    store: new SqlStore(forgeExec),
+    jira: new RestJiraPort(asApp()),
+    now: Date.now,
+    pushFold: async (ev: JobEvent, delaySec: number) => void (await fold.push({ body: { kind: 'fold', jobId: ev.jobId }, ...(delaySec > 0 ? { delayInSeconds: Math.min(900, Math.ceil(delaySec)) } : {}) })),
+    pushSeed: async (ev: SeedEvent, delaySec: number) => void (await seed.push({ body: ev, ...(delaySec > 0 ? { delayInSeconds: Math.min(900, Math.ceil(delaySec)) } : {}) })),
+  };
+}
 
 interface ResolverContext {
   extension?: { project?: { id?: string; key?: string } };
@@ -27,6 +45,18 @@ function projectOf(context: ResolverContext): { id: string; key: string } {
   return { id: String(id), key };
 }
 
+/** The viewer as Jira sees them: project from the host context, permissions asked of Jira as the user. */
+function viewerOf(context: unknown): Viewer {
+  const c = context as ResolverContext;
+  const project = projectOf(c);
+  return {
+    accountId: c.accountId ?? '',
+    projectId: project.id,
+    projectKey: project.key,
+    permissions: (keys: readonly Permission[]) => asUser().myPermissions(project.key, [...keys]),
+  };
+}
+
 /** Never trust context or inputs for authorization: ask Jira about the invoking user. */
 async function requirePermission(projectKey: string, permission: 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS'): Promise<void> {
   const perms = await asUser().myPermissions(projectKey, [permission]);
@@ -35,23 +65,35 @@ async function requirePermission(projectKey: string, permission: 'BROWSE_PROJECT
 
 // ---------------------------------------------------------------- queue page resolver
 const resolver = new Resolver();
+type P = Record<string, unknown>;
 
 resolver.define('getState', async ({ context }) => {
-  const project = projectOf(context as ResolverContext);
-  await requirePermission(project.key, 'BROWSE_PROJECTS');
   await ensureSchema();
-  const now = Date.now();
-  const v = await velocities(project.id, now, PRODUCTION_STORM.windowMs);
-  const thr = threshold(0, PRODUCTION_STORM);
-  return {
-    project,
-    windowMin: PRODUCTION_STORM.windowMs / 60_000,
-    services: Object.entries(v).map(([serviceKey, count]) => ({ serviceKey, count, threshold: thr })),
-    at: now,
-  };
+  return { ...(await app.getState(deps(), viewerOf(context))), diagnostics: diagnosticsOn() };
 });
+resolver.define('getPreview', async ({ payload, context }) => app.getPreview(deps(), viewerOf(context), payload as P));
+resolver.define('approveFold', async ({ payload, context }) => {
+  const x = payload as P;
+  return app.approve(deps(), viewerOf(context), {
+    previewId: String(x.previewId ?? ''),
+    sFold: Number(x.sFold),
+    keySetHash: String(x.keySetHash ?? ''),
+    replyCanonical: String(x.replyCanonical ?? ''),
+    variants: (x.variants && typeof x.variants === 'object' ? x.variants : undefined) as Record<string, string> | undefined,
+    excludedKeys: Array.isArray(x.excludedKeys) ? x.excludedKeys.map(String) : undefined,
+    proposalJobId: typeof x.proposalJobId === 'string' ? x.proposalJobId : undefined,
+  });
+});
+resolver.define('jobControl', async ({ payload, context }) => app.jobControl(deps(), viewerOf(context), payload as P));
+resolver.define('resolveIncident', async ({ payload, context }) => app.resolve(deps(), viewerOf(context), payload as P));
+resolver.define('dismiss', async ({ payload, context }) => app.dismiss(deps(), viewerOf(context), payload as P));
+resolver.define('getReport', async ({ payload, context }) => app.report(deps(), viewerOf(context), (payload ?? {}) as P));
+resolver.define('explainRefusal', async ({ payload, context }) => app.explainRefusal(deps(), viewerOf(context), payload as P));
+resolver.define('getSettings', async ({ context }) => app.getSettings(deps(), viewerOf(context)));
+resolver.define('saveSettings', async ({ payload, context }) => app.saveSettings(deps(), viewerOf(context), (payload ?? {}) as P));
 
 resolver.define('runSpike', async ({ payload, context }) => {
+  if (!diagnosticsOn()) throw new Error('Diagnostics are off on this install');
   const project = projectOf(context as ResolverContext);
   await requirePermission(project.key, 'ADMINISTER_PROJECTS');
   await ensureSchema();
@@ -66,6 +108,7 @@ resolver.define('runSpike', async ({ payload, context }) => {
 });
 
 resolver.define('getSpike', async ({ payload, context }) => {
+  if (!diagnosticsOn()) throw new Error('Diagnostics are off on this install');
   const project = projectOf(context as ResolverContext);
   await requirePermission(project.key, 'ADMINISTER_PROJECTS');
   const probeId = String((payload as { probeId: string }).probeId ?? '');
@@ -81,49 +124,33 @@ export const handler = resolver.getDefinitions();
 
 // ---------------------------------------------------------------- triggers
 interface IssueEvent {
-  issue?: { id?: string; key?: string; fields?: { project?: { id?: string }; labels?: string[]; created?: string } };
+  issue?: { id?: string; key?: string; fields?: { project?: { id?: string; projectTypeKey?: string }; labels?: string[]; created?: string } };
   selfGenerated?: boolean;
 }
 
 /** avi:jira:created:issue — ledger feed. No ignoreSelf: app-created (seeded) requests must count. */
 export async function onIssueCreated(event: IssueEvent): Promise<void> {
-  const id = event.issue?.id;
   const key = event.issue?.key;
   const projectId = event.issue?.fields?.project?.id ? String(event.issue.fields.project.id) : '';
-  if (!id || !key || !projectId) {
-    console.warn('onIssueCreated: event without issue id/key/project, skipped');
+  if (!key || !projectId) {
+    console.warn('onIssueCreated: event without issue key/project, skipped');
     return;
   }
   await ensureSchema();
-  const labels = event.issue?.fields?.labels ?? [];
-  if (labels.includes(SPIKE_LABEL)) {
+  if ((event.issue?.fields?.labels ?? []).includes(SPIKE_LABEL)) {
+    if (!diagnosticsOn()) return;
     // Spike evidence: the trigger fired for an app-created issue, and how late.
     const createdMs = Date.parse(event.issue?.fields?.created ?? '') || Date.now();
-    await recordStep(triggerProbeId(projectId, key), {
-      step: 'trigger-created',
-      ok: true,
-      ms: Date.now() - createdMs,
-      detail: `key=${key} selfGenerated=${String(event.selfGenerated)}`,
-    });
+    await recordStep(triggerProbeId(projectId, key), { step: 'trigger-created', ok: true, ms: Date.now() - createdMs, detail: `key=${key} selfGenerated=${String(event.selfGenerated)}` });
     return;
   }
-  const req = await asApp().getRequest(key);
-  if (!req) return; // not a service-desk request
-  await recordArrival({
-    issueId: id,
-    issueKey: key,
-    projectId,
-    serviceKey: req.requestTypeId,
-    createdMs: req.createdMs || Date.parse(event.issue?.fields?.created ?? '') || Date.now(),
-    reporterId: req.reporterAccountId,
-    isCustomer: true, // TODO: derive from the reporter's JSM customer status
-    via: 'trigger',
-  });
+  await app.onIssueCreated(deps(), event);
 }
 
-/** avi:jira:updated:issue (ignoreSelf) — cascade proposal when a Floodgate parent resolves (next). */
-export async function onIssueUpdated(): Promise<void> {
-  /* next: parent resolved → PROPOSED cascade; never posts to customers without a human */
+/** avi:jira:updated:issue (ignoreSelf) — a Floodgate parent resolved or reopened → PROPOSED / dismissed cascade. */
+export async function onIssueUpdated(event: { issue?: { key?: string } }): Promise<void> {
+  await ensureSchema();
+  await app.onIssueUpdated(deps(), event);
 }
 
 /** avi:forge:installed:app — a hint only: schema migration runs async with retry (DDL is rate-limited). */
@@ -134,23 +161,22 @@ export async function onInstalled(): Promise<void> {
 // ---------------------------------------------------------------- async consumers
 const executorResolver = new Resolver();
 executorResolver.define('fold-job', async ({ payload }) => {
-  const body = payload as { kind?: string; probeId?: string; pushedMs?: number };
+  const body = payload as { kind?: string; jobId?: string; probeId?: string; pushedMs?: number };
+  await ensureSchema();
   if (body.kind === 'spike' && body.probeId) {
-    await ensureSchema();
-    await recordStep(body.probeId, {
-      step: 'async-consume',
-      ok: true,
-      ms: Date.now() - Number(body.pushedMs ?? Date.now()),
-      detail: 'fold-queue event consumed',
-    });
+    await recordStep(body.probeId, { step: 'async-consume', ok: true, ms: Date.now() - Number(body.pushedMs ?? Date.now()), detail: 'fold-queue event consumed' });
+    return;
   }
-  // next: FOLD and CASCADE jobs (one chain per job under the storm writer lease).
+  if (typeof body.jobId === 'string') {
+    const r = await app.runFoldJob(deps(), body.jobId);
+    console.info(`fold-job ${body.jobId}: ${r.outcome} (${r.processed} items)`);
+  }
 });
 export const executor = executorResolver.getDefinitions();
 
 const seederResolver = new Resolver();
 seederResolver.define('seed-job', async ({ payload }) => {
-  const body = payload as { kind?: string };
+  const body = payload as { kind?: string; projectId?: string };
   if (body.kind === 'migrate') {
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
@@ -162,7 +188,12 @@ seederResolver.define('seed-job', async ({ payload }) => {
       }
     }
   }
-  // next: demo seeding, demo removal, install backfill.
+  if (body.kind === 'reconcile' && typeof body.projectId === 'string') {
+    await ensureSchema();
+    const r = await app.reconcile(deps(), body.projectId);
+    console.info(`reconcile ${body.projectId}: ${r.seen} seen, ${r.recorded} new`);
+  }
+  // next: demo seeding and demo removal (the judge path).
 });
 export const seeder = seederResolver.getDefinitions();
 
@@ -172,24 +203,30 @@ interface ActionPayload {
   context?: { jira?: { projectKey?: string } };
 }
 
-/** get-storm (GET): per-service velocity vs threshold for a project. Reads only. */
+/** get-storm (GET): every live storm in a project, with its id, plus per-service velocity. Reads only. */
 export async function getStormAction(payload: ActionPayload): Promise<string> {
   const projectKey = payload.projectKey ?? payload.context?.jira?.projectKey;
-  if (!projectKey) return 'Which service project? Give me its key, for example SUP.';
+  if (!projectKey || !/^[A-Z][A-Z0-9_]*$/.test(projectKey)) return 'Which service project? Give me its key, for example SUP.';
   await requirePermission(projectKey, 'BROWSE_PROJECTS');
   await ensureSchema();
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;
-  const v = await velocities(project.id, Date.now(), PRODUCTION_STORM.windowMs);
-  const thr = threshold(0, PRODUCTION_STORM);
-  const rows = Object.entries(v).map(([s, n]) => `request type ${s}: ${n} in the last 15 min (storm at ${thr})`);
-  return rows.length ? `Floodgate, ${projectKey}:\n${rows.join('\n')}` : `Floodgate, ${projectKey}: no requests in the last 15 minutes. No storm.`;
+  const viewer: Viewer = { accountId: 'rovo', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
+  const d = deps();
+  const st = await app.getState({ ...d, pushSeed: async () => {} }, viewer);
+  const lines = st.gauges.map((g) => `request type ${g.serviceKey}: ${g.count} in the last ${st.windowMin} min (storm at ${g.threshold})`);
+  for (const a of st.active)
+    lines.push(`storm ${a.storm.stormId} on request type ${a.storm.serviceKey}: ${a.storm.phase.toLowerCase()}, ${a.storm.activity.toLowerCase()}, peak ${a.storm.peakV} vs threshold ${a.storm.threshold}`);
+  return lines.length ? `Floodgate, ${projectKey}:\n${lines.join('\n')}` : `Floodgate, ${projectKey}: no requests in the last ${st.windowMin} minutes. No storm.`;
 }
 
 // ---------------------------------------------------------------- schedules
+/** Every 5 minutes: revive approved jobs nobody is running. Reconcile runs on page open (getState). */
 export async function janitor(): Promise<void> {
-  /* next: reconcile (JQL created >= -20m) + resume stale jobs */
+  await ensureSchema();
+  const revived = await app.janitor(deps());
+  if (revived.length) console.info(`janitor revived ${revived.length} job(s)`);
 }
 export async function hourly(): Promise<void> {
-  /* next: baselines, SUBSIDED, prune */
+  /* next: prune velocity buckets past baseline_days + 1 */
 }

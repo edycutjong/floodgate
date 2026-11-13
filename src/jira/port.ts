@@ -61,7 +61,7 @@ export class RestJiraPort implements JiraPort {
   }
 
   /** Raw search row → snapshot. Exported shape is what FakeJira returns, so the flow cannot tell them apart. */
-  snapshot(raw: { key: string; fields: Record<string, unknown> }, ids: FieldIds): IssueSnapshot {
+  snapshot(raw: { id?: string; key: string; fields: Record<string, unknown> }, ids: FieldIds): IssueSnapshot {
     const f = raw.fields;
     const status = (f.status ?? {}) as { id?: string; statusCategory?: { key?: string } };
     const rt = ids.requestType ? (f[ids.requestType] as { requestType?: { id?: string | number } } | null) : null;
@@ -75,6 +75,7 @@ export class RestJiraPort implements JiraPort {
     const reporter = f.reporter as RawUser | null | undefined;
     return {
       key: raw.key,
+      ...(raw.id ? { id: String(raw.id) } : {}),
       projectId: String((f.project as { id?: string } | undefined)?.id ?? ''),
       summary: String(f.summary ?? ''),
       description: adfText(f.description),
