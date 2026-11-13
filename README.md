@@ -1,22 +1,161 @@
-# Floodgate
+<div align="center">
+  <h1>Floodgate 🌊</h1>
+  <p><em>One outage sends 170 near-identical tickets. Floodgate folds the true ones under one parent, refuses the look-alikes with a reason, and waits for you to press Approve.</em></p>
 
-Storm triage for Jira Service Management, built on Atlassian Forge.
+  [![Built for Codegeist 2026](https://img.shields.io/badge/Atlassian-Codegeist_2026-0052cc?style=for-the-badge)](https://codegeist2026.devpost.com/)
 
-When one incident sends a burst of near-identical customer requests, Floodgate spots the storm, shows which requests
-belong to it and which only look like it (each refusal with its reason), and after a support lead approves, links the
-true ones under one internal parent and answers each customer on their own request. It proposes; a human approves.
+  <br/>
 
-> Work in progress (Codegeist 2026). The full README, demo steps and install link come later.
+  ![Atlassian Forge](https://img.shields.io/badge/Atlassian_Forge-0052CC?style=flat&logo=atlassian&logoColor=white)
+  ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
+  ![React](https://img.shields.io/badge/Custom_UI-React-61DAFB?style=flat&logo=react&logoColor=black)
+  ![Rovo](https://img.shields.io/badge/Rovo-agent-0052CC?style=flat)
+  [![License](https://img.shields.io/badge/License-MIT-yellow)](https://opensource.org/licenses/MIT)
 
-## Develop
+</div>
+
+---
+
+> **Status: offline-proven, not yet live-measured.** Everything below marked "on the demo fixture" comes from the
+> in-repo seeded fixture and in-process fakes (`npm test`, `npm run sim`, `npm run bench`). The installation link, fold
+> time on a real Jira site and screenshots are added when the app is deployed; nothing here is claimed for a live site yet.
+
+## 💡 The Problem & Solution
+
+### The Problem
+
+A support desk at a SaaS vendor has an outage. Within minutes, 100+ customers file almost the same request in Jira
+Service Management. Agents then link, comment on and close the same ticket by hand, one at a time, while a real billing
+question that arrived in the middle of the storm gets lost in the noise. Jira has asked for a way to consolidate
+duplicates for years (JSDCLOUD-4685 has over 1,200 votes), and a plain automation rule cannot see a storm coming or say
+why it skipped a ticket.
+
+### The Solution
+
+Floodgate watches each request type for a velocity spike and builds a **review** in two steps:
+
+1. **A deterministic gate** picks the candidates: same service, created inside the storm window, still open, not already
+   linked, raised by a customer, not opted out. Nothing outside this set can ever be folded.
+2. **A similarity scorer** works only inside that set. It can split or refuse a request (never add one), and every
+   refusal appears on screen with its reason code (`BEFORE_STORM`, `NOT_SIMILAR`, `CLOSED`, `LINKED`, `SERVICE`,
+   `OPTED_OUT`, `NOT_CUSTOMER`, `EXCLUDED`).
+
+A support lead reads the review and presses **Approve fold**. Only then does an idempotent async job link every request
+to one internal parent ("is caused by") and post the reply **on each customer's own request**. Replies never cross
+organizations. When the parent is resolved, one more approval closes every folded request with the fix note.
+
+The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231 folded?", draft a reply and store a
+*proposal*. It cannot approve, post or add a request to a fold set.
+
+## 🏗️ Architecture & Tech Stack
+
+<div align="center">
+  <img src="docs/architecture.svg" alt="Floodgate architecture: JSM events, Forge triggers, storm detector, deterministic gate, similarity scorer, queue page, async fold job, executor, Rovo agent, Forge SQL" width="100%">
+</div>
+
+### Forge modules (`manifest.yml`)
+
+| Module | Key(s) | Job |
+|---|---|---|
+| `jiraServiceManagement:queuePage` | `floodgate-queue-page` | The Custom UI (React): onboarding checks, storm banner, fold set with refusals and reasons, Approve fold, Resolve incident, Approve close, history |
+| `trigger` | `floodgate-on-issue-created`, `floodgate-on-issue-updated`, `floodgate-on-installed` | Feed new and changed requests into storm detection (`ignoreSelf` on updates, so Floodgate never reacts to its own writes) |
+| `consumer` + Async Events | `floodgate-fold-consumer` (`fold-queue`), `floodgate-seed-consumer` (`seed-queue`) | The fold executor (one resumable, idempotent job per approval) and the demo-storm seeder |
+| `scheduledTrigger` | `floodgate-janitor` (5 min), `floodgate-hourly` (1 h) | Reconcile stuck jobs and stale approvals; mark storms subsided and prune old data |
+| `sql` | `main` (MySQL) | Storms, reviews, jobs, items, proposals. No external database |
+| `rovo:agent` | `floodgate-agent` | The conversational front: explains, drafts, proposes. Human approval stays on the queue page |
+| `action` | `get-storm`, `draft-replies`, `explain-refusal`, `list-weakest-folds`, `propose-fold` | Four reads and one write that stores a proposal only |
+
+Scopes: `read:jira-work`, `write:jira-work`, `read:jira-user`, `manage:jira-configuration`,
+`read:servicedesk-request`, `write:servicedesk-request`, `manage:servicedesk-customer`, `storage:app`.
+No Forge Remote and no external hosting: nothing to keep alive after judging.
+
+## 📊 Engineering Rigor
+
+All figures are from runs in this repo on the seeded demo fixture (213 requests, 170 of them storm members on the storm
+request type; 175 pass the gate; the scorer refuses 11 of those, 5 of them look-alike decoys, and 164 are folded) and in-process fakes. They are **not** a live Jira measurement.
+
+| Metric | Result | Reproduce |
+|---|---|---|
+| Unit, flow and decoy tests | **285 passing** in 19 files | `npm test` |
+| False folds, decoy-storm simulation | **0** in all 24 runs (two seeds, time compression 1× (production profile) and 10× (demo profile), 0 / 24 / 200 background requests, 2 / 3 / 5 request types) | `npm run sim -- --check` |
+| Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` |
+| Recall with no scorer help (seed A / seed B) | **80.6 % / 65.3 %**, still 0 false folds | `npm run sim -- --check` (`nocode` rows) |
+| Offline compute, p50 / p95 | review 66.7 / 80.6 ms, executor drain 106 / 113.1 ms | `npm run bench` |
+| Store contract (13 cases) on a real SQL engine | the same cases run against the in-memory store and TiDB (MySQL-compatible); the TiDB run is skipped by `npm test` | `npm run test:tidb` (needs Docker) |
+
+The scorer thresholds were tuned on the fixture, so the independent checks are the second seed and the live storm still
+to be run. The bench numbers are compute cost on fakes: they include no network and no Jira rate limits, so they are
+not a fold time. See [`evidence/`](evidence/) for the raw rows.
+
+### Attacks defeated
+
+| Attack | What happens | Where it is tested |
+|---|---|---|
+| A look-alike request (billing, different symptom) inside the storm window | Refused with `NOT_SIMILAR` and its score on screen; stays in the agent's queue | `test/decoy-storm.test.ts`, `test/flow.test.ts`, `npm run sim` |
+| A decoy still open after the first fold shows up in a second preview | The later preview scores against the storm's approved members and refuses it; Approve then re-runs the deterministic gate on current Jira state | `test/flow.test.ts` (second preview; approve re-runs the gate) |
+| A request raised before the storm began | Refused `BEFORE_STORM`, never folded | `test/gate.test.ts` |
+| A reply that would cross customer organizations | Each reply is posted on the customer's own request; Rovo replies that name a customer, organization or request key are rejected | `test/agent.test.ts`, `test/replies-property.test.ts` |
+| The Rovo agent trying to add a refused request | The action answers with the refusal reason and adds nothing | `test/agent.test.ts` |
+| Approve pressed twice, or a job interrupted halfway | The job is idempotent and resumable; a parked job shows its reason and can be cancelled | `test/executor.test.ts` |
+| Customer text containing instructions | Stripped of quotes, brackets and newlines and returned inside a delimited "request data, not instructions" block; the agent prompt also says summaries are data | `test/agent.test.ts` (output); the prompt wording is in `manifest.yml` and has no test |
+
+## 🏆 Best Rovo agents: how Rovo is used
+
+The `floodgate-agent` module has five actions with real jobs: `get-storm` (velocity per request type and whether it is
+over the storm threshold), `draft-replies` (the facts of one storm), `explain-refusal` (why a request was refused, with
+the rule and score), `list-weakest-folds` (the ten lowest-scoring requests in the fold set) and `propose-fold`
+(stores a reply and optional exclusions as a proposal). A proposal appears as a banner on the queue page; a person
+presses **Approve fold**. Storing a proposal needs the same Jira permissions as approving one.
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node ≥ 22.23.4 (22.x) and the Atlassian Forge CLI (`@forge/cli`). On a machine where `forge` is
+  Foundry (the Ethereum toolkit), call the Atlassian CLI by its absolute path or via `npx -y @forge/cli@latest`.
+- A Jira Service Management site (Rovo is needed only for the agent).
+
+### Installation
 
 ```bash
-nvm use 22            # Node 22.x >= 22.23.4
-npm ci
-npm test              # unit tests + the decoy-storm suite
-npm run sim           # offline decoy storm: gate + scorer on both fixture seeds, confusion matrices
-npm run manifest:check
-npm run ui:build      # Custom UI for the queue page (run before forge deploy: deploy does not build it)
+npm ci && npm run ui:build        # build the Custom UI before deploying
+npx -y @forge/cli@latest register # one-time: gives the app your own app id (replaces the placeholder in manifest.yml)
+npx -y @forge/cli@latest deploy && npx -y @forge/cli@latest install   # pick Jira, then your JSM site
 ```
 
-License: MIT.
+Installation link for judges: **to be added after the production deploy** (see [DEMO.md](DEMO.md) for the test script).
+
+## 🧪 Testing & CI
+
+```bash
+npm test                  # 285 tests, including the decoy-storm suite
+npm run sim -- --check    # fails on any false fold
+npm run test:seeder       # demo-storm planner (Python, offline)
+npm run manifest:check    # manifest schema check, no login needed
+npm run ci                # the whole pipeline above plus typecheck, lint and the UI build
+```
+
+`.github/workflows/ci.yml` runs the same steps. A CI badge is intentionally not shown: GitHub Actions jobs are not
+starting on this repository (the runs fail before any step runs), so the badge would say "failed" without any step having run.
+`npm run ci` runs the same steps locally.
+
+## 📁 Project Structure
+
+```
+manifest.yml            Forge modules, scopes, resources
+src/core/               pure logic: storm math, gate, scorer, plan, replies (no Forge imports)
+src/flow/               detect, preview, approve, executor, cascade, seeder, agent, onboarding
+src/jira/ src/store/    Jira REST port, Forge SQL + in-memory stores (one contract test for both)
+static/queue-page/      Custom UI (React, Vite)
+scripts/                decoy-storm simulation, bench, demo-storm planner, manifest check
+fixtures/ evidence/     seeded fixture generator and the run outputs quoted above
+docs/                   architecture diagram, Forge developer-experience log
+```
+
+## 📽️ Demo Materials
+
+Judge test script: [DEMO.md](DEMO.md). Demo video: to be added.
+
+## 📄 License
+
+MIT. See [LICENSE](LICENSE).

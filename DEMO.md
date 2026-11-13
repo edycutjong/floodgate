@@ -1,0 +1,60 @@
+# Floodgate: judge test script
+
+Status: this script has been run **offline only** (in-process fakes and the seeded fixture). Steps that touch a real
+Jira site have not been run yet; the installation link is added after the production deploy. Numbers on this page come
+from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
+
+## What you need
+
+- A Jira Service Management site with at least one service project, and you as a site admin.
+- Optional: Rovo enabled, for step 7.
+
+## Steps (about 20 minutes, most of it the seeded replay)
+
+1. **Install** from the installation link (to be added) on your test site, choosing Jira.
+2. **Open Floodgate once.** In a service project, open the queue page called **Floodgate**. The onboarding checks
+   (service project, link type, parent type, transitions, permissions, reply author) run and show pass or fail with a fix
+   for each. The link type `Problem/Incident` ("is caused by" / "causes") is the one fix Floodgate can create itself, for
+   Jira admins.
+3. **Seed a demo storm.** Press **Seed a demo storm**. It creates 3 demo customer organizations, 56 demo customers on
+   `@example.com` and 213 requests, with arrivals replayed 10 times faster than the real timeline. A progress plate shows
+   the phases. The storm banner appears about 9 minutes after the replay clock starts (its quiet phase lasts 540 s at 10 times speed); the whole replay takes about 13 minutes. Setup before the clock starts (organizations and customers via Jira REST) is not yet timed.
+   Remove everything with **Remove demo data** at any time.
+   *Requests raised by Jira users (agents or admins) never fold: only customer requests are eligible. The demo storm
+   uses demo customer requests.*
+4. **Review.** Open the storm banner. You see the fold set and, separately, the refused requests, each with its reason
+   code and score. In the seeded fixture 170 requests belong to the storm; on seed A the run folded 164 (96.5 %) and
+   refused 23, among them the billing look-alikes (`NOT_SIMILAR`) and requests that arrived before the storm
+   (`BEFORE_STORM`). Open any refused row and read why.
+5. **Approve fold.** Press **Approve fold…**, check the reply text (one variant per organization is available), and
+   confirm. Nothing is linked or sent before this press. The job runs in the background; the page shows progress. Each
+   folded request is linked to the internal parent and gets the reply as a public comment on its own request.
+6. **Check the org boundary.** Open two folded requests from different demo organizations: each carries only its own
+   reply. Open a refused request: it is untouched and still in the agent queue.
+7. **Ask Rovo (optional).** In Rovo chat choose the **Floodgate** agent and ask: "Is there a request storm in my service
+   project right now?", then "Why was SUP-1 not folded?" (use a refused key from step 4), then "Draft the reply for the
+   current storm and propose the fold". The agent stores a proposal, which appears as a banner on the queue page. It
+   cannot approve. Its action `propose-fold` needs the same Jira permissions as approving.
+8. **Resolve the parent.** Resolve the parent request in Jira (or press **Resolve incident…** on the queue page). When
+   the page shows that the parent was resolved, review the fix note and press **Approve close**. Every folded request that
+   is still linked and open gets the note on its own request and is closed.
+
+## What to expect, and what is measured
+
+| Item | Value | Source |
+|---|---|---|
+| Fixture | 213 requests, 170 storm members | `npm run bench`, `evidence/bench-offline.md` |
+| Folded on seed A | 164 (96.5 % of the storm type) | `npm run sim -- --check` |
+| False folds | 0 in 24 simulated runs | `npm run sim -- --check` |
+| Recall without scorer help | 80.6 % (seed A), 65.3 % (seed B) | `npm run sim -- --check` (`nocode`) |
+| Offline compute p50 / p95 | review 66.7 / 80.6 ms, drain 106 / 113.1 ms | `evidence/bench-offline.md` |
+| Fold time on a real site | **not measured yet** | to be added after the live run |
+
+## Reproduce the offline numbers
+
+```bash
+nvm use 22 && npm ci
+npm test                 # 285 tests
+npm run sim -- --check   # decoy storm: expect "PASS: 0 false folds in every run"
+npm run bench            # writes evidence/bench-offline.{md,json}
+```

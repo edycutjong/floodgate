@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Floodgate architecture</title>
+  <desc id="d">Jira Service Management events flow through Forge triggers into the storm detector, the deterministic gate and the similarity scorer. A support lead approves on the queue page, which enqueues an async fold job. The executor links requests and posts replies on each customer's own request. A Rovo agent only stores proposals.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker>
+    <style>
+      .b{fill:#f8fafc;stroke:#334155;stroke-width:1.5}
+      .h{fill:#e0f2fe;stroke:#0369a1;stroke-width:1.5}
+      .g{fill:#fef3c7;stroke:#b45309;stroke-width:1.5}
+      .s{fill:#dcfce7;stroke:#15803d;stroke-width:1.5}
+      .t{font-size:14px;fill:#0f172a;font-weight:700}
+      .m{font-size:12px;fill:#334155}
+      .l{stroke:#334155;stroke-width:1.5;fill:none;marker-end:url(#a)}
+      .dl{stroke:#b45309;stroke-width:1.5;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="960" height="520" fill="#ffffff"/>
+  <text x="24" y="30" class="t" font-size="16">Floodgate on Atlassian Forge: it proposes, a person approves</text>
+
+  <rect x="24" y="56" width="200" height="86" rx="8" class="b"/>
+  <text x="38" y="82" class="t">Jira Service Management</text>
+  <text x="38" y="102" class="m">customer requests, orgs,</text>
+  <text x="38" y="118" class="m">links, comments, transitions</text>
+
+  <rect x="276" y="56" width="200" height="86" rx="8" class="h"/>
+  <text x="290" y="82" class="t">trigger modules</text>
+  <text x="290" y="102" class="m">created / updated issue,</text>
+  <text x="290" y="118" class="m">installed, 5-min janitor, hourly</text>
+
+  <rect x="528" y="56" width="200" height="86" rx="8" class="h"/>
+  <text x="542" y="82" class="t">Storm detector</text>
+  <text x="542" y="102" class="m">per request type: velocity vs</text>
+  <text x="542" y="118" class="m">baseline, storm onset</text>
+
+  <rect x="740" y="56" width="196" height="86" rx="8" class="g"/>
+  <text x="754" y="82" class="t">Forge SQL</text>
+  <text x="754" y="102" class="m">storms, reviews, jobs, items,</text>
+  <text x="754" y="118" class="m">proposals (no external DB)</text>
+
+  <rect x="528" y="196" width="200" height="96" rx="8" class="g"/>
+  <text x="542" y="222" class="t">1. Deterministic gate</text>
+  <text x="542" y="242" class="m">same service, inside the storm</text>
+  <text x="542" y="258" class="m">window, not closed or linked,</text>
+  <text x="542" y="274" class="m">customer, not opted out</text>
+
+  <rect x="276" y="196" width="200" height="96" rx="8" class="g"/>
+  <text x="290" y="222" class="t">2. Similarity scorer</text>
+  <text x="290" y="242" class="m">inside the gate set only: it can</text>
+  <text x="290" y="258" class="m">split or refuse, never add.</text>
+  <text x="290" y="274" class="m">Every refusal carries a reason</text>
+
+  <rect x="24" y="196" width="200" height="96" rx="8" class="h"/>
+  <text x="38" y="222" class="t">Queue page (Custom UI)</text>
+  <text x="38" y="242" class="m">JSM queue page module</text>
+  <text x="38" y="258" class="m">fold set + refusals with reasons,</text>
+  <text x="38" y="274" class="m">Approve fold, Approve close</text>
+
+  <rect x="24" y="352" width="200" height="86" rx="8" class="h"/>
+  <text x="38" y="378" class="t">Rovo agent + actions</text>
+  <text x="38" y="398" class="m">read storm, explain a refusal,</text>
+  <text x="38" y="414" class="m">draft a reply, store a proposal</text>
+
+  <rect x="276" y="352" width="200" height="86" rx="8" class="h"/>
+  <text x="290" y="378" class="t">Async Events queue</text>
+  <text x="290" y="398" class="m">fold-queue: one idempotent job</text>
+  <text x="290" y="414" class="m">per approval, resumable</text>
+
+  <rect x="528" y="352" width="408" height="92" rx="8" class="s"/>
+  <text x="542" y="378" class="t">Executor (after Approve only)</text>
+  <text x="542" y="398" class="m">links requests to one internal parent ("is caused by"),</text>
+  <text x="542" y="414" class="m">replies on each customer's own request, never across orgs;</text>
+  <text x="542" y="430" class="m">closes them when the parent resolves and a person approves</text>
+
+  <path class="l" d="M224 99H276"/>
+  <path class="l" d="M476 99H528"/>
+  <path class="l" d="M728 99H740"/>
+  <path class="l" d="M628 142V196"/>
+  <path class="l" d="M528 244H476"/>
+  <path class="l" d="M276 244H224"/>
+  <path class="l" d="M124 292V322H376V352"/>
+  <text x="140" y="316" class="m">Approve</text>
+  <path class="l" d="M476 395H528"/>
+  <path class="dl" d="M60 352V300"/>
+  <text x="66" y="338" class="m" font-size="11">proposal only</text>
+  <path class="dl" d="M836 352V142"/>
+  <text x="844" y="250" class="m">state</text>
+  <text x="24" y="474" class="m">Solid: data flow. Dashed: Forge SQL state; the Rovo agent only stores a proposal that a person must still approve.</text>
+  <text x="24" y="498" class="m">No Forge Remote and no external hosting. Customer text is treated as data, never as instructions.</text>
+</svg>
