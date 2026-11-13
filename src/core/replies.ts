@@ -6,7 +6,10 @@
 
 /** Visible reference line; the executor's replay scan finds an earlier post of this job by it. */
 export function refLine(jobId: string): string {
-  return `Ref FG-${jobId.slice(0, 8)}`;
+  // Cascade job ids are `cascade-<stormId>`: their first 8 characters are the same for every storm, so a close note
+  // from an earlier storm would read as this close's own (skipped post, wrong reply scan). Use the storm id instead.
+  const id = jobId.startsWith('cascade-') ? `close-${jobId.slice(8, 16)}` : jobId.slice(0, 8);
+  return `Ref FG-${id}`;
 }
 
 export function withRef(body: string, jobId: string): string {
@@ -87,7 +90,8 @@ export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
       if (ownOrgIds.has(id)) return;
       const name = o.orgNames?.[i];
       if (name && !ownOrgNames.has(name.toLowerCase()) && containsWord(body, name)) found.add(name);
-      if (id.length >= 3 && containsWord(body, id)) found.add(id);
+      // A bare id only: the digits inside a request key (SUP-597) or an error code (AUTH-502) are not an org id.
+      if (id.length >= 3 && new RegExp(`(?<![\\p{L}\\p{N}-])${escape(id)}(?![\\p{L}\\p{N}])`, 'u').test(body)) found.add(id);
     });
   }
   return [...found];

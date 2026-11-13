@@ -11,6 +11,7 @@ import { approveFold, ApproveError } from '../src/flow/approve';
 import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from '../src/flow/cascade';
 import { getHistory, getReport } from '../src/flow/report';
 import { keySetHash, subtract } from '../src/core/plan';
+import { refLine } from '../src/core/replies';
 import { harness, T0, type Harness } from './support/harness';
 
 const REPLY = 'We know sign-in is failing for some customers and are working on a fix. No need to send more details.';
@@ -274,6 +275,17 @@ describe('preview and Approve', () => {
     expect((await h.store.getStorm(storm.stormId))!.parentKey).toBe(parent);
     expect(h.jira.writes.filter((w) => w.op === 'createIssue')).toHaveLength(1);
   });
+
+  it('enforces the universe cap: only the newest 500 are scored, the oldest (pre-storm) go first; the fold set holds', async () => {
+    const { h, storm, p: full } = await stormWithDecoys();
+    for (let i = 0; i < 520; i++) h.jira.addRequest({ key: `SUP-${2000 + i}`, summary: 'Old question', description: 'Unrelated.', createdMs: T0 - 3_600_000 + i * 1000 });
+    const p = await computePreview(h, storm, h.cfg);
+    expect(full.truncated).toBe(false);
+    expect(p.truncated).toBe(true);
+    expect(p.rows.length).toBeLessThanOrEqual(500);
+    const folds = (x: typeof p) => x.rows.filter((r) => r.code === null).map((r) => r.key).sort();
+    expect(folds(p)).toEqual(folds(full));
+  });
 });
 
 describe('cascade close (D6 with D1)', () => {
@@ -360,6 +372,27 @@ describe('cascade close (D6 with D1)', () => {
     expect(rep.cascade).toMatchObject({ status: 'DONE', customerReplied: 1 });
     expect(rep.estimate.label).toMatch(/^Estimate: 13 folded requests × 5 min each/);
     expect((await getHistory(h.store, '10000'))[0]).toMatchObject({ stormId, phase: 'CLOSED', folded: 13 });
+  });
+
+  it('a project automation moving a folded request is not a reopen: the customer still gets the fix note', async () => {
+    const { h, stormId, keys } = await folded();
+    const k = keys[0]!;
+    h.clock.now += 60_000;
+    h.jira.applyStatus(k, '3', 'app'); // e.g. a JSM rule reacting to Floodgate's own public reply
+    const { jobId } = await resolveIncident(h, stormId, 'The sign-in fix is live. Please try again.', 'lead-1');
+    await h.drain();
+    const item = (await h.store.items(jobId)).find((i) => i.issueKey === k)!;
+    expect([item.step, item.skipReason]).toEqual(['DONE', null]);
+    expect(h.jira.publicReplies(k).some((c) => c.text.includes('fix is live'))).toBe(true);
+  });
+
+  it('close notes carry a per-storm reference; a failed agent note on the parent does not throw the trigger', async () => {
+    expect(refLine('cascade-11111111-2222')).not.toBe(refLine('cascade-33333333-2222'));
+    const { h, stormId, parent } = await folded();
+    h.jira.inject('postInternalComment', 'fatal');
+    h.jira.applyStatus(parent, '4');
+    expect(await onParentUpdated(h, parent)).toBe('PROPOSED');
+    expect((await h.store.jobsForStorm(stormId)).find((j) => j.kind === 'CASCADE')!.status).toBe('PROPOSED');
   });
 });
 

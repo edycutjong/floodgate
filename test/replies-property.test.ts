@@ -49,5 +49,13 @@ describe('boundary hardening (a2a r03)', () => {
   it('the Ref line is ours and never trips the key rule', () => {
     expect(foreignTokens(withRef('We are on it.', '3f9a1b2c-0000'), ctx)).toEqual([]);
   });
-});
 
+  it('an org id is matched only as a bare number, never inside a request key or an error code', () => {
+    const ctx = {
+      self: { key: 'SUP-597', orgIds: ['11'], orgNames: ['Acme Freight'] },
+      others: [{ key: 'SUP-600', orgIds: ['597'], orgNames: ['Birchwood Dental'] }, { key: 'SUP-601', orgIds: ['502'], orgNames: ['Cobalt Labs'] }],
+    };
+    expect(foreignTokens('Your request SUP-597 is linked; the AUTH-502 sign-in error is being fixed.', ctx)).toEqual([]);
+    expect(foreignTokens('Organization 502 is affected too.', ctx)).toEqual(['502']);
+  });
+});

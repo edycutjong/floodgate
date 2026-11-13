@@ -520,7 +520,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       if (snap.statusCategory === 'done') return skip(it, 'ALREADY_CLOSED');
       if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'HELD');
       const since = it.postUpdatedMs ?? 0;
-      if (it.postStatus !== null && snap.statusId !== it.postStatus) return skip(it, 'REOPENED');
+      // Reopened = a PERSON moved it (or wrote an agent note) after the fold. A bare status compare is not used: a
+      // project automation that reacts to Floodgate's own reply (or to a customer's comment) changes the status too,
+      // and the customer would never get the fix note.
       const ch = await readOrFail(it, () => jira.statusChanges(it.issueKey));
       if (ch === 'ok') return 'ok';
       if (ch.v.some((x) => x.atMs > since && x.authorType === 'atlassian')) return skip(it, 'REOPENED');

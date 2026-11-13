@@ -72,10 +72,14 @@ export async function computePreview(
   // D4 window, upper bound: once a storm has subsided, later arrivals are ordinary traffic (or the next storm) and never
   // enter its universe, however similar they read.
   const until = storm.subsidedMs ?? Infinity;
-  const issues = (await jira.searchIssues(storm.projectId, since)).filter(
+  const all = (await jira.searchIssues(storm.projectId, since)).filter(
     (i) => (i.serviceKey !== null || !i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))) && !(i.serviceKey !== null && i.createdMs > until),
   );
-  const truncated = issues.length > UNIVERSE_CAP;
+  // Enforced, not just reported: only the newest UNIVERSE_CAP are scored (the centroid is pairwise, inside a 25 s
+  // resolver). The oldest go first, which is pre-storm traffic the gate refuses BEFORE_STORM anyway; the page says
+  // "the oldest are not shown". Every request kept is gated and scored exactly as usual.
+  const truncated = all.length > UNIVERSE_CAP;
+  const issues = truncated ? [...all].sort((a, b) => a.createdMs - b.createdMs || a.key.localeCompare(b.key)).slice(-UNIVERSE_CAP) : all;
   const ledger = new Map((await store.ledger(storm.projectId, since)).map((a) => [a.issueKey, a]));
   const claims = await store.claimedBy(issues.map((i) => i.key));
   const parents = issues.filter((i) => i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))).map((i) => i.key);
