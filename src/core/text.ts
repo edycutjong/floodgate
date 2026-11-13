@@ -12,7 +12,11 @@ const STOP = new Set(
   ).split(' '),
 );
 
-const CODE_RE = /\b[A-Z]+-?\d{2,}\b/g;
+/**
+ * Error codes: letters then ≥ 2 digits, optional hyphen (AUTH-502, auth-502, E1234), case-insensitive because customers
+ * type codes in lower case. Known limit: issue keys in a description (SUP-120) also count as codes — refuse-direction only.
+ */
+const CODE_RE = /\b[A-Za-z]+-?\d{2,}\b/g;
 
 export function normalize(s: string): string {
   return s

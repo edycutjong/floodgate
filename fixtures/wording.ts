@@ -36,7 +36,7 @@ export const WORDING: Record<'A' | 'B', Wording> = {
       'Login page returns 502 since your release',
       'All our users are locked out, AUTH-502',
       'Single sign-on broken: 502 Bad Gateway',
-      'Unable to log in to Ledgerline, AUTH-502 error',
+      'unable to log in to ledgerline, auth-502 error',
       'Sign-in loop ends in AUTH-502',
       'Our team cannot authenticate - AUTH-502',
       'SAML login gives AUTH-502 (502)',
@@ -80,7 +80,7 @@ export const WORDING: Record<'A' | 'B', Wording> = {
       ],
       [
         'Is the October AUTH-502 incident covered by an SLA credit?',
-        'Finance asks whether we receive a service credit for the AUTH-502 downtime last month, and how to claim it.',
+        'Finance asks whether we receive a service credit for the auth-502 downtime last month, and how to claim it.',
       ],
     ],
     beforeStorm: [
@@ -128,7 +128,7 @@ export const WORDING: Record<'A' | 'B', Wording> = {
       'Identity provider handoff ends in AUTH-502',
       'Cannot access Ledgerline, login returns Bad Gateway',
       'Entire org unable to sign in since this afternoon',
-      'AUTH-502 blocking staff logins',
+      'auth-502 blocking staff logins',
       'Log in attempts end in a 502 error',
       'SSO redirect dead - AUTH-502 shown',
       'Platform login unavailable, AUTH-502',
@@ -172,7 +172,7 @@ export const WORDING: Record<'A' | 'B', Wording> = {
       ],
       [
         'Service credit for the AUTH-502 downtime last month?',
-        'Do we qualify for the SLA credit for October\'s AUTH-502 downtime, and where do we apply?',
+        'Do we qualify for the SLA credit for October\'s auth-502 downtime, and where do we apply?',
       ],
     ],
     beforeStorm: [

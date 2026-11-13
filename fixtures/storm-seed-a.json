@@ -743,7 +743,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5889.063,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Nobody can sign in with SSO today; the page says AUTH-502 and then 502 Bad Gateway. Reporting for Birchwood Dental.",
    "orgId": "birchwood"
   },
@@ -851,7 +851,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5911.321,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "SSO sign-in has been failing for the whole office since the afternoon, AUTH-502 every time. This is critical for us.",
    "orgId": "acme"
   },
@@ -960,7 +960,7 @@
    "service": "login",
    "offsetSec": 5966.612,
    "summary": "Is the October AUTH-502 incident covered by an SLA credit?",
-   "description": "Finance asks whether we receive a service credit for the AUTH-502 downtime last month, and how to claim it.",
+   "description": "Finance asks whether we receive a service credit for the auth-502 downtime last month, and how to claim it.",
    "orgId": "corvid"
   },
   {
@@ -1043,7 +1043,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6002.419,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Our finance team is locked out. The login page shows AUTH-502 right after the identity provider step. Reporting for Birchwood Dental.",
    "orgId": "birchwood"
   },
@@ -1067,7 +1067,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6014.96,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Nobody can sign in with SSO today; the page says AUTH-502 and then 502 Bad Gateway. This is critical for us.",
    "orgId": "birchwood"
   },
@@ -1103,7 +1103,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6034.3,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "SSO sign-in has been failing for the whole office since the afternoon, AUTH-502 every time. Reporting for Corvid Labs.",
    "orgId": "corvid"
   },
@@ -1175,7 +1175,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6083.564,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Since about 2pm every user at our company gets error AUTH-502 after the Okta redirect.",
    "orgId": "acme"
   },
@@ -1187,7 +1187,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6088.549,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Since about 2pm every user at our company gets error AUTH-502 after the Okta redirect.",
    "orgId": "acme"
   },
@@ -1259,7 +1259,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6114.389,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "We get AUTH-502 on the login page. It started right after your 14:00 release. This is critical for us.",
    "orgId": "corvid"
   },
@@ -2039,7 +2039,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6522.964,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Nobody can sign in with SSO today; the page says AUTH-502 and then 502 Bad Gateway. Please help.",
    "orgId": "acme"
   },
@@ -2051,7 +2051,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6535.184,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Nobody can sign in with SSO today; the page says AUTH-502 and then 502 Bad Gateway. This is critical for us.",
    "orgId": "birchwood"
   },
@@ -2075,7 +2075,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6554.067,
-   "summary": "Unable to log in to Ledgerline, AUTH-502 error",
+   "summary": "unable to log in to ledgerline, auth-502 error",
    "description": "Entire staff blocked from logging in, error code AUTH-502 shown after the redirect to our identity provider. Reporting for Acme Freight.",
    "orgId": "acme"
   },

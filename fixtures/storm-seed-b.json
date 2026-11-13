@@ -347,7 +347,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5404.803,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "No one in the team can get past the SSO screen, it shows AUTH-502. Please help.",
    "orgId": "acme"
   },
@@ -767,7 +767,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5903.407,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Authentication has been failing for hours across our company with AUTH-502. This is critical for us.",
    "orgId": "acme"
   },
@@ -791,7 +791,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5906.384,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Authentication has been failing for hours across our company with AUTH-502. Please help.",
    "orgId": "acme"
   },
@@ -935,7 +935,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5941.544,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Starting around 14:00 the sign-on page fails for every employee; AUTH-502 appears after the identity provider step. Reporting for Acme Freight.",
    "orgId": "acme"
   },
@@ -947,7 +947,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5946.238,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "We are completely blocked from the app because login throws AUTH-502 for all accounts.",
    "orgId": "birchwood"
   },
@@ -972,7 +972,7 @@
    "service": "login",
    "offsetSec": 5952.335,
    "summary": "Service credit for the AUTH-502 downtime last month?",
-   "description": "Do we qualify for the SLA credit for October's AUTH-502 downtime, and where do we apply?",
+   "description": "Do we qualify for the SLA credit for October's auth-502 downtime, and where do we apply?",
    "orgId": "birchwood"
   },
   {
@@ -1031,7 +1031,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 5962.827,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "We are completely blocked from the app because login throws AUTH-502 for all accounts. This is critical for us.",
    "orgId": "corvid"
   },
@@ -1235,7 +1235,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6117.739,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Starting around 14:00 the sign-on page fails for every employee; AUTH-502 appears after the identity provider step. Reporting for Birchwood Dental.",
    "orgId": "birchwood"
   },
@@ -1319,7 +1319,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6148.021,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Users report a gateway error, AUTH-502, immediately after authenticating with our IdP. Please help.",
    "orgId": "birchwood"
   },
@@ -1451,7 +1451,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6214.073,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Users report a gateway error, AUTH-502, immediately after authenticating with our IdP. Please help.",
    "orgId": "acme"
   },
@@ -1595,7 +1595,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6276.579,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Authentication has been failing for hours across our company with AUTH-502. Reporting for Acme Freight.",
    "orgId": "acme"
   },
@@ -1823,7 +1823,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6400.485,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "After the afternoon release our whole department is bounced at login with AUTH-502. This is critical for us.",
    "orgId": "birchwood"
   },
@@ -1835,7 +1835,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6402.304,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "We are completely blocked from the app because login throws AUTH-502 for all accounts. This is critical for us.",
    "orgId": "birchwood"
   },
@@ -1979,7 +1979,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6528.802,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "Starting around 14:00 the sign-on page fails for every employee; AUTH-502 appears after the identity provider step.",
    "orgId": "acme"
   },
@@ -2267,7 +2267,7 @@
    "kind": "storm",
    "service": "login",
    "offsetSec": 6874.296,
-   "summary": "AUTH-502 blocking staff logins",
+   "summary": "auth-502 blocking staff logins",
    "description": "After the afternoon release our whole department is bounced at login with AUTH-502. This is critical for us.",
    "orgId": "birchwood"
   },
