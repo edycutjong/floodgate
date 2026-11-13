@@ -248,9 +248,12 @@ export class MemoryStore implements Store {
 
   async saveSuggestions(jobId: string, rows: readonly { issueKey: string; reason: string }[]) {
     const seen = new Set<string>();
+    const prior = new Map((this.suggestionRows.get(jobId) ?? []).map((x) => [x.issueKey, x]));
     this.suggestionRows.set(
       jobId,
-      rows.filter((r) => !seen.has(r.issueKey) && seen.add(r.issueKey)).map((r) => ({ jobId, issueKey: r.issueKey, reason: r.reason, state: 'PENDING' as const, decidedBy: null })),
+      rows
+        .filter((r) => !seen.has(r.issueKey) && seen.add(r.issueKey))
+        .map((r) => ({ jobId, issueKey: r.issueKey, reason: r.reason, state: prior.get(r.issueKey)?.state ?? ('PENDING' as const), decidedBy: prior.get(r.issueKey)?.decidedBy ?? null })),
     );
   }
   async suggestions(jobId: string) {

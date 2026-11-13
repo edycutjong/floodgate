@@ -67,7 +67,7 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   if (!reply) throw new ApproveError('Write the reply customers will see');
   const rowBy = new Map(snap.rows.map((r) => [r.key, r]));
   const parties = snap.rows.map((r) => ({ key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName }));
-  const leak = foreignTokens(reply, { self: { key: '', orgIds: [] }, others: parties });
+  const leak = foreignTokens(reply, { self: { key: '', orgIds: [] }, others: parties, projectKey: cfg.projectKey });
   if (leak.length) throw new ApproveError('The canonical reply names a customer, organization or request: it goes to every organization, so keep it generic');
   const variants = input.variants ?? {};
   const orgIds = new Set(snap.rows.flatMap((r) => r.orgIds));
@@ -75,7 +75,7 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
     if (!orgIds.has(org)) throw new ApproveError(`Unknown organization ${org} for a reply variant`);
     const own = snap.rows.find((r) => r.orgIds.includes(org));
     const name = own?.orgNames?.[own.orgIds.indexOf(org)];
-    if (foreignTokens(body, { self: { key: '', orgIds: [org], orgNames: name ? [name] : [] }, others: parties }).length)
+    if (foreignTokens(body, { self: { key: '', orgIds: [org], orgNames: name ? [name] : [] }, others: parties, projectKey: cfg.projectKey }).length)
       throw new ApproveError(`The reply for organization ${name ?? org} names another customer or request`);
   }
 

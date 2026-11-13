@@ -117,8 +117,6 @@ export async function ingest(deps: AppDeps, snap: IssueSnapshot, via: 'trigger' 
 }
 
 /** Projects already known not to be service projects, per warm function instance (saves one read per issue). */
-const notServiceProjects = new Set<string>();
-
 export interface CreatedEvent {
   issue?: { id?: string; key?: string; fields?: { project?: { id?: string; projectTypeKey?: string } } };
 }
@@ -128,15 +126,16 @@ export async function onIssueCreated(deps: AppDeps, ev: CreatedEvent): Promise<I
   const projectId = ev.issue?.fields?.project?.id ? String(ev.issue.fields.project.id) : '';
   if (!key || !projectId) return 'SKIPPED';
   const type = ev.issue?.fields?.project?.projectTypeKey;
-  if ((type && type !== 'service_desk') || notServiceProjects.has(projectId)) return 'SKIPPED';
-  // Filter on the config row first: no REST read for issues in projects Floodgate does not watch.
-  if (!(await deps.store.getConfig(projectId))) {
-    if (type !== 'service_desk') notServiceProjects.add(projectId);
-    return 'NOT_WATCHED';
-  }
-  const [snap] = await deps.jira.getIssues([key]);
-  if (!snap) {
-    console.warn(`onIssueCreated: ${key} not readable as the app, dropped (the reconcile pass will retry)`);
+  if (type && type !== 'service_desk') return 'SKIPPED';
+  // Filter on the config row first: no REST read for issues in projects Floodgate does not watch. (No warm cache of
+  // "not watched": a project onboarded later must not stay skipped in a warm instance.)
+  if (!(await deps.store.getConfig(projectId))) return 'NOT_WATCHED';
+  // A direct read: search is eventually consistent and can miss an issue created a moment ago.
+  let snap: IssueSnapshot;
+  try {
+    snap = await deps.jira.getIssue(key);
+  } catch (e) {
+    console.warn(`onIssueCreated: ${key} not readable as the app (${String(e).slice(0, 120)}), dropped (the reconcile pass will retry)`);
     return 'SKIPPED';
   }
   return ingest(deps, { ...snap, id: snap.id ?? ev.issue?.id }, 'trigger');

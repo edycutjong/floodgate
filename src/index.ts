@@ -68,11 +68,26 @@ async function requirePermission(projectKey: string, permission: 'BROWSE_PROJECT
 const resolver = new Resolver();
 type P = Record<string, unknown>;
 
+/** A {string: string} payload field, validated at the boundary: anything else (a number, an array) is refused. */
+function stringRecord(v: unknown): Record<string, string> | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error('variants must be an object of organization id to reply text');
+  const out: Record<string, string> = {};
+  for (const [k, body] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof body !== 'string') throw new Error(`The reply variant for organization ${k} is not text`);
+    out[k] = body;
+  }
+  return out;
+}
+
 resolver.define('getState', async ({ context }) => {
   await ensureSchema();
   return { ...(await app.getState(deps(), viewerOf(context))), diagnostics: diagnosticsOn() };
 });
-resolver.define('getPreview', async ({ payload, context }) => app.getPreview(deps(), viewerOf(context), payload as P));
+resolver.define('getPreview', async ({ payload, context }) => {
+  await ensureSchema();
+  return app.getPreview(deps(), viewerOf(context), payload as P);
+});
 resolver.define('approveFold', async ({ payload, context }) => {
   const x = payload as P;
   return app.approve(deps(), viewerOf(context), {
@@ -80,7 +95,7 @@ resolver.define('approveFold', async ({ payload, context }) => {
     sFold: Number(x.sFold),
     keySetHash: String(x.keySetHash ?? ''),
     replyCanonical: String(x.replyCanonical ?? ''),
-    variants: (x.variants && typeof x.variants === 'object' ? x.variants : undefined) as Record<string, string> | undefined,
+    variants: stringRecord(x.variants),
     excludedKeys: Array.isArray(x.excludedKeys) ? x.excludedKeys.map(String) : undefined,
     proposalJobId: typeof x.proposalJobId === 'string' ? x.proposalJobId : undefined,
   });

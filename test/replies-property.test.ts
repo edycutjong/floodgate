@@ -1,7 +1,7 @@
 /** D5 as a property: any reply that names another organization, another request's key or another reporter is caught. */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { foreignTokens } from '../src/core/replies';
+import { foreignTokens, withRef } from '../src/core/replies';
 
 const word = fc.stringMatching(/^[A-Z][a-z]{3,9}$/);
 const party = fc.record({
@@ -31,3 +31,23 @@ describe('D5 boundary property', () => {
     );
   });
 });
+
+describe('boundary hardening (a2a r03)', () => {
+  const others = [{ key: 'SUP-601', orgIds: ['o2'], orgNames: ['AB'], reporterName: 'Li' }];
+  const self = { key: 'SUP-600', orgIds: ['o1'], orgNames: ['Acme Freight'], reporterName: 'Dana Reyes' };
+  const ctx = { self, others, projectKey: 'SUP', internalKeys: ['SUP-1'] };
+  it('another request key in any case is refused, listed or not; the request\'s own key and error codes are fine', () => {
+    expect(foreignTokens('see sup-601 for details', ctx)).toContain('SUP-601');
+    expect(foreignTokens('same as SUP-777', ctx)).toEqual(['SUP-777']);
+    expect(foreignTokens('Your request SUP-600: AUTH-502 is fixed', ctx)).toEqual([]);
+  });
+  it('a two-letter organization or reporter is refused as a whole word with its case; the common word is not', () => {
+    expect(foreignTokens('AB is affected too', ctx)).toEqual(['AB']);
+    expect(foreignTokens('Li reported it first', ctx)).toEqual(['Li']);
+    expect(foreignTokens('the lab and a li element', ctx)).toEqual([]);
+  });
+  it('the Ref line is ours and never trips the key rule', () => {
+    expect(foreignTokens(withRef('We are on it.', '3f9a1b2c-0000'), ctx)).toEqual([]);
+  });
+});
+

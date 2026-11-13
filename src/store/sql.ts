@@ -441,10 +441,18 @@ export class SqlStore implements Store {
     return Object.fromEntries(r.map((x) => [s(x.org_id), s(x.body)]));
   }
 
-  async saveSuggestions(jobId: string, rows: readonly { issueKey: string; reason: string }[]) {
-    await this.db.update(`DELETE FROM suggested_exclusion WHERE job_id = ?`, [jobId]);
+  /**
+   * REPLACES the job's suggestions without a gap (Forge SQL has no transactions): upsert the new set first (a row the
+   * lead already decided keeps its state; the reason is refreshed), then delete only keys not in it.
+   */
+  async saveSuggestions(jobId: string, all: readonly { issueKey: string; reason: string }[]) {
+    const seen = new Set<string>();
+    const rows = all.filter((r) => !seen.has(r.issueKey) && seen.add(r.issueKey)); // first occurrence of a key wins
     for (const r of rows)
-      await this.db.update(`INSERT INTO suggested_exclusion (job_id, issue_key, reason, state) VALUES (?, ?, ?, 'PENDING') ON DUPLICATE KEY UPDATE reason = reason`, [jobId, r.issueKey, r.reason.slice(0, 512)]);
+      await this.db.update(`INSERT INTO suggested_exclusion (job_id, issue_key, reason, state) VALUES (?, ?, ?, 'PENDING') ON DUPLICATE KEY UPDATE reason = VALUES(reason)`, [jobId, r.issueKey, r.reason.slice(0, 512)]);
+    const keys = [...new Set(rows.map((r) => r.issueKey))];
+    if (keys.length) await this.db.update(`DELETE FROM suggested_exclusion WHERE job_id = ? AND issue_key NOT IN (${qs(keys.length)})`, [jobId, ...keys]);
+    else await this.db.update(`DELETE FROM suggested_exclusion WHERE job_id = ?`, [jobId]);
   }
   async suggestions(jobId: string) {
     const r = await this.db.query<Row>(`SELECT * FROM suggested_exclusion WHERE job_id = ?`, [jobId]);

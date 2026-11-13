@@ -76,6 +76,16 @@ describe('authorization comes from Jira, never from inputs', () => {
 });
 
 describe('ledger feed', () => {
+  it('a warm instance does not keep skipping a project that was onboarded after its first event (a2a r03)', async () => {
+    const h = await harness();
+    const { deps } = world(h);
+    const ev = (key: string) => ({ issue: { id: `id-${key}`, key, fields: { project: { id: '30000' } } } }); // no projectTypeKey
+    expect(await app.onIssueCreated(deps, ev('NEW-1'))).toBe('NOT_WATCHED');
+    await h.store.upsertConfig({ ...h.cfg, projectId: '30000', projectKey: 'NEW' });
+    h.jira.addRequest({ key: 'NEW-2', projectId: '30000' });
+    expect(await app.onIssueCreated(deps, ev('NEW-2'))).toBe('RECORDED');
+  });
+
   it('created trigger: other project types and unwatched projects cost no REST read; parents never count; reporters keep their type', async () => {
     const h = await harness();
     const { deps } = world(h);

@@ -188,7 +188,7 @@ export async function proposeFold(deps: AgentDeps, cfg: ProjectConfig, input: Pr
   if (reply.length > MAX_REPLY) return `The reply is too long (${reply.length} characters, limit ${MAX_REPLY}).`;
   const fold = new Set(foldFromSnapshot(snap, cfg.sFold));
   const parties = snap.rows.map((r) => ({ key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName }));
-  const leak = foreignTokens(reply, { self: { key: '', orgIds: [] }, others: parties });
+  const leak = foreignTokens(reply, { self: { key: '', orgIds: [] }, others: parties, projectKey: cfg.projectKey });
   if (leak.length) return 'Not stored: the canonical reply names a customer, organization or request. It goes to every organization, so keep it generic and call propose-fold again.';
 
   // Per-organization variants: an unknown org id or a foreign name is rejected, never trimmed to fit.
@@ -210,7 +210,7 @@ export async function proposeFold(deps: AgentDeps, cfg: ProjectConfig, input: Pr
         continue;
       }
       const name = orgNames.get(org);
-      if (foreignTokens(body, { self: { key: '', orgIds: [org], orgNames: name ? [name] : [] }, others: parties }).length)
+      if (foreignTokens(body, { self: { key: '', orgIds: [org], orgNames: name ? [name] : [] }, others: parties, projectKey: cfg.projectKey }).length)
         return `Not stored: the reply for organization ${name || org} names another customer or request. Remove it and call propose-fold again.`;
       variants[org] = body.trim();
     }

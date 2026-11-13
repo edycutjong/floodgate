@@ -39,6 +39,8 @@ export interface BoundaryParty {
 
 export interface BoundaryContext {
   self: BoundaryParty;
+  /** The project's key prefix ("SUP"): ANY of its issue keys other than self's is refused, listed or not. */
+  projectKey?: string;
   /** Every other request in the job (and the storm's snapshot). */
   others: readonly BoundaryParty[];
   /** Internal keys a customer must never see (the parent incident). */
@@ -49,16 +51,21 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Exact issue key: SUP-12 does not match inside SUP-123 or XSUP-12. */
+/** Exact issue key, any case: SUP-12 (or sup-12) does not match inside SUP-123 or XSUP-12. */
 function containsKey(text: string, key: string): boolean {
-  return new RegExp(`(?<![A-Za-z0-9])${escape(key)}(?![0-9])`).test(text);
+  return new RegExp(`(?<![A-Za-z0-9])${escape(key)}(?![0-9])`, 'i').test(text);
 }
 
 function containsWord(text: string, word: string): boolean {
   const w = word.trim();
-  if (w.length < 3) return false; // a 1–2 letter name would match everywhere; such names are not identifying
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(w)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+  if (w.length < 2) return false; // a one-letter name would match everywhere
+  // Two letters ("AB", "Li") identify a customer too: matched as a whole word with its exact case, so the common
+  // word "li" or "ab" in a sentence does not withhold a reply. Three or more: whole word, any case.
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(w)}(?![\\p{L}\\p{N}])`, w.length === 2 ? 'u' : 'iu').test(text);
 }
+
+/** The visible reference line is ours, not a customer's request key: it is never scanned. */
+const REF_RE = /\bRef FG-[0-9A-Za-z-]+/g;
 
 /** Returns the foreign tokens found (empty = safe to post). */
 export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
@@ -66,7 +73,13 @@ export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
   const ownOrgIds = new Set(ctx.self.orgIds);
   const ownOrgNames = new Set((ctx.self.orgNames ?? []).map((x) => x.toLowerCase()));
   const ownReporter = ctx.self.reporterName?.toLowerCase();
+  body = body.replace(REF_RE, ' ');
   for (const k of ctx.internalKeys ?? []) if (containsKey(body, k)) found.add(k);
+  if (ctx.projectKey) {
+    // Generic replies name no request at all: any key of this project other than the request's own is refused.
+    for (const m of body.matchAll(new RegExp(`(?<![A-Za-z0-9])${escape(ctx.projectKey)}-\\d+(?![0-9])`, 'gi')))
+      if (m[0].toUpperCase() !== ctx.self.key.toUpperCase()) found.add(m[0].toUpperCase());
+  }
   for (const o of ctx.others) {
     if (o.key !== ctx.self.key && containsKey(body, o.key)) found.add(o.key);
     if (o.reporterName && o.reporterName.toLowerCase() !== ownReporter && containsWord(body, o.reporterName)) found.add(o.reporterName);

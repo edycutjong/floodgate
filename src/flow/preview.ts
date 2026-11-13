@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { gateChip } from '../core/gate';
 import { buildPreview, keySetHash, type Preview, type Refused } from '../core/plan';
+import type { BoundaryParty } from '../core/replies';
 import type { Req } from '../core/types';
 import type { IssueSnapshot, JiraPort } from './ports';
 import type { PreviewSnapshot, ProjectConfig, RefusalRow, SnapRow, Storm, Store } from '../store/types';
@@ -140,3 +141,17 @@ export async function computePreview(
     truncated,
   };
 }
+
+/**
+ * Every party a reply must not name, for one storm: the rows of EVERY approved fold's preview (a cascade spans all
+ * folds, and a member of an earlier fold may be missing from a later preview), plus any extra preview ids given.
+ */
+export async function boundaryParties(store: Store, stormId: string, extraPreviewIds: readonly (string | null | undefined)[] = []): Promise<BoundaryParty[]> {
+  const ids = new Set<string>(extraPreviewIds.filter((x): x is string => typeof x === 'string' && x.length > 0));
+  for (const j of await store.jobsForStorm(stormId)) if (j.kind === 'FOLD' && j.approvedBy && j.previewId) ids.add(j.previewId);
+  const out = new Map<string, BoundaryParty>();
+  for (const id of ids)
+    for (const r of (await store.getPreview(id))?.rows ?? []) out.set(r.key, { key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName });
+  return [...out.values()];
+}
+

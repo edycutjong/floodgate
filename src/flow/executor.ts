@@ -12,7 +12,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { JiraError } from '../jira/client';
-import { assertNoForeignTokens, BoundaryViolation, chooseReply, hasRef, withRef, type BoundaryContext } from '../core/replies';
+import { assertNoForeignTokens, BoundaryViolation, chooseReply, hasRef, withRef, type BoundaryContext, type BoundaryParty } from '../core/replies';
+import { boundaryParties } from './preview';
 import { OPT_OUT_LABEL } from '../core/gate';
 import type { IssueSnapshot, JiraPort } from './ports';
 import { TERMINAL_JOB, type Item, type ItemStep, type Job, type PreviewSnapshot, type ProjectConfig, type Storm, type Store, type WriteOp } from '../store/types';
@@ -127,6 +128,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
 
   let cfg!: ProjectConfig;
   let snapshot: PreviewSnapshot | null = null;
+  let parties: BoundaryParty[] = [];
   let variants: Record<string, string> = {};
   let waitUntil: number | null = null;
   const readRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -157,6 +159,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     let storm = (await store.getStorm(job.stormId))!;
     cfg = (await store.getConfig(storm.projectId))!;
     snapshot = job.previewId ? await store.getPreview(job.previewId) : await store.latestPreview(storm.stormId);
+    parties = await boundaryParties(store, storm.stormId, [job.previewId, snapshot?.previewId]);
     variants = await store.variants(jobId);
 
     // ---------------------------------------------------------------- parent
@@ -356,11 +359,13 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
   }
 
   function boundary(it: Item, snap: IssueSnapshot, parentKey: string): BoundaryContext {
-    const rows = snapshot?.rows ?? [];
+    // Fail closed: with no approved preview there is nothing to check a customer-visible post against.
+    if (!parties.length) throw new BoundaryViolation(['no approved preview to check the reply against']);
     return {
       self: { key: it.issueKey, orgIds: snap.orgs.map((o) => o.id), orgNames: snap.orgs.map((o) => o.name), reporterName: snap.reporter.displayName },
-      others: rows.filter((r) => r.key !== it.issueKey).map((r) => ({ key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName })),
+      others: parties.filter((r) => r.key !== it.issueKey),
       internalKeys: [parentKey],
+      projectKey: cfg.projectKey,
     };
   }
 

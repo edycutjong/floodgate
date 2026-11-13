@@ -4,6 +4,7 @@
  * Also: dismiss a proposed close, dismiss a false-alarm storm.
  */
 import { foreignTokens } from '../core/replies';
+import { boundaryParties } from './preview';
 import type { JiraPort } from './ports';
 import type { JobEvent } from './executor';
 import type { Job, Store } from '../store/types';
@@ -94,9 +95,11 @@ export async function resolveIncident(
   if (!note) throw new CascadeError('Write the fix note customers will see');
   // Boundary check against the preview the lead APPROVED (pinned on the cascade job too), not whatever was computed last.
   const pinned = await foldPreviewId(store, stormId);
-  const snap = pinned ? await store.getPreview(pinned) : await store.latestPreview(stormId);
-  const parties = (snap?.rows ?? []).map((r) => ({ key: r.key, orgIds: r.orgIds, orgNames: r.orgNames, reporterName: r.reporterName }));
-  if (foreignTokens(note, { self: { key: '', orgIds: [] }, others: parties, internalKeys: [storm.parentKey] }).length)
+  // Every approved fold's preview (a close spans all folds); none at all = nothing to check against = refused.
+  const parties = await boundaryParties(store, stormId, [pinned]);
+  if (!parties.length) throw new CascadeError('There is no approved fold preview to check the fix note against');
+  const projectKey = (await store.getConfig(storm.projectId))?.projectKey;
+  if (foreignTokens(note, { self: { key: '', orgIds: [] }, others: parties, internalKeys: [storm.parentKey], projectKey }).length)
     throw new CascadeError('The fix note goes to every organization: keep customer, organization and issue names out of it');
 
   const existing = (await store.jobsForStorm(stormId)).find((j) => j.kind === 'CASCADE');
