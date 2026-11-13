@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ui = readFileSync(join(__dirname, '../static/queue-page/src/App.tsx'), 'utf8');
+const s0 = readFileSync(join(__dirname, '../static/queue-page/src/Onboarding.tsx'), 'utf8');
 const agent = readFileSync(join(__dirname, '../manifest.yml'), 'utf8');
 
 describe('judge-facing strings', () => {
@@ -19,5 +20,13 @@ describe('judge-facing strings', () => {
   it('D1: the queue page is the only place a fold or close is approved, and it asks first', () => {
     expect(ui).toMatch(/Fold \{view\.fold\.length\} requests under a new internal incident\?/);
     expect(ui).toMatch(/Nothing has been posted to customers/);
+  });
+  it('S0: the seeder discloses what it creates, labels it demo data, and says customer accounts remain', () => {
+    expect(s0).not.toMatch(/\bmerg(e|es|ed|ing)\b/i);
+    expect(s0).toMatch(/3 demo customer organizations, 56 demo customers on @example.com/);
+    expect(s0).toMatch(/floodgate-demo/);
+    expect(s0).toMatch(/Demo customer accounts stay: Jira has no API to delete them/);
+    expect(s0).toMatch(/plus-addresses, one per company/);
+    expect(s0).toMatch(/nothing is created twice/);
   });
 });

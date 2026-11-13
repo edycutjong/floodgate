@@ -1,6 +1,7 @@
 import { invoke } from '@forge/bridge';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { compareKeys, foldAt, gateRefused, keySetHash } from './fold';
+import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
 
 // ------------------------------------------------------------------ resolver shapes
@@ -45,6 +46,7 @@ interface State {
   active: { storm: Storm; jobs: JobView[] }[];
   canAct: boolean;
   diagnostics: boolean;
+  seed: SeedView | null;
   at: number;
 }
 interface Row {
@@ -121,7 +123,7 @@ export function App() {
         </nav>
       </header>
       {error && <p className="fg-alert" role="alert">Could not load: {error}</p>}
-      {tab === 'storm' && state && <StormTab state={state} reload={load} />}
+      {tab === 'storm' && state && <StormTab state={state} reload={load} openFirstRun={() => setTab('settings')} />}
       {tab === 'history' && <HistoryTab />}
       {tab === 'settings' && <SettingsTab />}
       {state?.diagnostics && <Diagnostics />}
@@ -147,10 +149,20 @@ function GaugeRow({ g, windowMin, big }: { g: Gauge; windowMin: number; big?: bo
   );
 }
 
-function StormTab({ state, reload }: { state: State; reload: () => Promise<unknown> }) {
+function StormTab({ state, reload, openFirstRun }: { state: State; reload: () => Promise<unknown>; openFirstRun: () => void }) {
   const live = state.active.filter((a) => a.storm.phase !== 'CLOSED' && a.storm.phase !== 'DISMISSED');
+  const seeding = state.seed && SEEDING.includes(state.seed.step);
   return (
     <section>
+      {seeding && <SeedPlate seed={state.seed!} compact />}
+      {!seeding && !state.seed && state.gauges.length === 0 && live.length === 0 && (
+        <p className="first-hint">
+          New here? Run the first-run checklist and seed a demo storm to see Floodgate work end to end.{' '}
+          <button className="link" onClick={openFirstRun}>
+            Open the checklist
+          </button>
+        </p>
+      )}
       <p className="muted">
         Requests per request type over the last {state.windowMin} minutes{state.demo ? ' (demo profile: the window is shortened, labelled "sped up")' : ''}. The red line is where a storm starts.
       </p>
@@ -701,6 +713,8 @@ function SettingsTab() {
       .catch((e: unknown) => setMsg(errText(e)));
   return (
     <section className="settings">
+      <FirstRun />
+      <h3>Settings</h3>
       {num('windowMin', 'Storm window (minutes)')}
       {num('kMult', 'Storm at k × normal, k =')}
       {num('nMin', 'Never below (requests)')}
