@@ -101,23 +101,26 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     return { outcome: 'BACKOFF', processed, delaySec };
   }
 
-  // Approval order within the storm; a cascade waits for every fold.
+  // Order within the storm: folds by approval order, and a cascade after every live fold. A fold never waits on a
+  // cascade, so the two can never block each other (a fold approved after a close is refused by Approve; if one ever
+  // got through, it would run first and the close would then select its members).
   const siblings = await store.jobsForStorm(job.stormId);
   const live = (j: Job) => ['APPROVED', 'RUNNING', 'PAUSED'].includes(j.status);
   const me = job;
+  const earlier = (j: Job) => j.approvedMs !== null && me.approvedMs !== null && (j.approvedMs < me.approvedMs || (j.approvedMs === me.approvedMs && j.jobId < me.jobId));
   const blocking = siblings.filter(
-    (j) =>
-      j.jobId !== me.jobId &&
-      live(j) &&
-      ((me.kind === 'CASCADE' && j.kind === 'FOLD') ||
-        (j.approvedMs !== null && me.approvedMs !== null && (j.approvedMs < me.approvedMs || (j.approvedMs === me.approvedMs && j.jobId < me.jobId)))),
+    (j) => j.jobId !== me.jobId && live(j) && (me.kind === 'CASCADE' ? j.kind === 'FOLD' || (j.kind === 'CASCADE' && earlier(j)) : j.kind === 'FOLD' && earlier(j)),
   );
+  // A waiting job is alive: stamp its heartbeat so the janitor does not start a second wake-up chain beside this one
+  // (it revives only jobs whose heartbeat went stale, i.e. whose chain was really lost).
   if (blocking.length) {
+    await store.updateJob(jobId, { heartbeatMs: now() });
     await deps.push({ jobId }, ORDER_RETRY_SEC);
     return { outcome: 'WAIT_ORDER', processed, delaySec: ORDER_RETRY_SEC };
   }
 
   if (!(await store.acquireLease(job.stormId, jobId, owner, now(), LEASE_TTL_MS))) {
+    await store.updateJob(jobId, { heartbeatMs: now() });
     await deps.push({ jobId }, ORDER_RETRY_SEC);
     return { outcome: 'WAIT_LEASE', processed, delaySec: ORDER_RETRY_SEC };
   }

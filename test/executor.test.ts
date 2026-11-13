@@ -357,6 +357,21 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('cascade-x'))!.nTotal).toBe(4);
   });
 
+  it('a fold approved AFTER a live close never deadlocks with it: the fold runs, the close waits, then selects its members', async () => {
+    const h = await harness();
+    const { stormId } = await approvedFold(h, 2, { jobId: 'job-a' });
+    await h.run('job-a');
+    await h.drain();
+    await h.store.insertJob(job({ jobId: 'cascade-y', stormId, kind: 'CASCADE', fingerprint: `cascade:${stormId}`, cascadeGuard: stormId, status: 'APPROVED', approvedBy: 'lead-1', approvedMs: h.clock.now, replyCanonical: 'Fixed: please try again.' }));
+    h.clock.now += 1000;
+    await approvedFold(h, 2, { jobId: 'job-b', stormId, keys: ['SUP-201', 'SUP-202'] }); // approved after the close
+    expect((await h.run('cascade-y')).outcome).toBe('WAIT_ORDER');
+    expect((await h.run('job-b')).outcome).not.toBe('WAIT_ORDER');
+    await h.drain();
+    expect((await h.store.getJob('cascade-y'))!.status).toBe('DONE');
+    expect((await h.store.getJob('cascade-y'))!.nTotal).toBe(4);
+  });
+
   it('a cascade killed between two insert chunks selects the rest on its next run (a2a r03)', async () => {
     const h = await harness();
     const { jobId, stormId } = await approvedFold(h, 4);
