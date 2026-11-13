@@ -1,0 +1,120 @@
+# Floodgate — storm triage for Jira Service Management.
+# app.id is a placeholder until `forge register` (needs the human's Atlassian API token).
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jiraServiceManagement:queuePage:
+    - key: floodgate-queue-page
+      title: Floodgate
+      icon: resource:queue-page;floodgate.svg
+      resource: queue-page
+      resolver:
+        function: resolver
+
+  trigger:
+    - key: floodgate-on-issue-created
+      function: on-issue-created
+      events:
+        - avi:jira:created:issue
+    - key: floodgate-on-issue-updated
+      function: on-issue-updated
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: floodgate-on-installed
+      function: on-installed
+      events:
+        - avi:forge:installed:app
+
+  consumer:
+    - key: floodgate-fold-consumer
+      queue: fold-queue
+      resolver:
+        function: executor
+        method: fold-job
+    - key: floodgate-seed-consumer
+      queue: seed-queue
+      resolver:
+        function: seeder
+        method: seed-job
+
+  scheduledTrigger:
+    - key: floodgate-janitor
+      function: janitor
+      interval: fiveMinute
+    - key: floodgate-hourly
+      function: hourly
+      interval: hour
+
+  sql:
+    - key: main
+      engine: mysql
+
+  rovo:agent:
+    - key: floodgate-agent
+      name: Floodgate
+      description: Watches Jira Service Management queues for request storms and explains what Floodgate would fold and refuse. It proposes; a human approves.
+      prompt: |
+        You are Floodgate, a storm-triage assistant for a customer-support desk on Jira Service Management.
+        A storm is a burst of requests about one incident. Floodgate folds true duplicates under one internal parent
+        (it links them with "is caused by"; it never merges or deletes anything) and refuses look-alikes with a reason.
+        You can read storm status. You never approve a fold and you never post to customers: a human does that on the
+        Floodgate queue page. Use the words fold, link or consolidate, never "merge". Say "estimate" for any time saved.
+      conversationStarters:
+        - Is there a request storm in my service project right now?
+      actions:
+        - get-storm
+
+  action:
+    - key: get-storm
+      name: Get storm status
+      function: action-get-storm
+      actionVerb: GET
+      description: Returns per-request-type velocity for a Jira Service Management project over the last 15 minutes and whether it crosses the storm threshold.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The key of the Jira Service Management project, for example SUP.
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: on-issue-created
+      handler: index.onIssueCreated
+    - key: on-issue-updated
+      handler: index.onIssueUpdated
+    - key: on-installed
+      handler: index.onInstalled
+    - key: executor
+      handler: index.executor
+      timeoutSeconds: 900
+    - key: seeder
+      handler: index.seeder
+      timeoutSeconds: 900
+    - key: janitor
+      handler: index.janitor
+    - key: hourly
+      handler: index.hourly
+    - key: action-get-storm
+      handler: index.getStormAction
+
+resources:
+  - key: queue-page
+    path: static/queue-page/build
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-configuration
+    - read:servicedesk-request
+    - write:servicedesk-request
+    - manage:servicedesk-customer
+    - storage:app
