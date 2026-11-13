@@ -11,6 +11,7 @@ import { evaluateService, stormConfigOf } from './flow/detect';
 import { computePreview, type PreviewResult } from './flow/preview';
 import { approveFold, cancelRemaining, pauseJob, resumeJob, retryFailed, type ApproveInput } from './flow/approve';
 import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from './flow/cascade';
+import { draftReplyFacts, explainRefusalText, proposalFor, proposeFold, weakestFoldsText, type ProposalView } from './flow/agent';
 import { getHistory, getReport } from './flow/report';
 import { threshold } from './core/storm';
 import { runSeed, retrySeed, seedView, startRemoval, startSeed, type SeedEvent as SeederEvent, type SeedPort } from './flow/seeder';
@@ -216,12 +217,43 @@ export const jobView = (j: Job) => ({
   terminal: TERMINAL_JOB.includes(j.status),
 });
 
-export async function getPreview(deps: AppDeps, v: Viewer, input: { stormId?: unknown; serviceSet?: unknown }): Promise<PreviewResult> {
+export async function getPreview(deps: AppDeps, v: Viewer, input: { stormId?: unknown; serviceSet?: unknown }): Promise<PreviewResult & { proposal: ProposalView | null }> {
   await require(v, ['BROWSE_PROJECTS']);
   const storm = await stormIn(deps.store, v, input.stormId);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   const extra = Array.isArray(input.serviceSet) ? input.serviceSet.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
-  return computePreview(deps, storm, cfg, extra);
+  return { ...(await computePreview(deps, storm, cfg, extra)), proposal: await proposalFor(deps.store, storm.stormId) };
+}
+
+/** The lead's call on one Rovo-suggested exclusion (the UI toggles the row's Exclude to match). */
+export async function decideSuggestion(deps: AppDeps, v: Viewer, input: { jobId?: unknown; issueKey?: unknown; accept?: unknown }) {
+  await requireAgent(v);
+  const j = await jobIn(deps.store, v, input.jobId);
+  if (j.status !== 'PROPOSED' || j.proposedBy !== 'rovo') throw new NotFound('This proposal is no longer open');
+  const key = typeof input.issueKey === 'string' ? input.issueKey : '';
+  return { ok: await deps.store.decideSuggestion(j.jobId, key, input.accept === true ? 'ACCEPTED' : 'KEPT', v.accountId) };
+}
+
+/**
+ * Rovo actions. The invoking user's own Jira permissions decide (never the action inputs); `accountId` is only a label
+ * for the audit line because Forge does not hand an action the caller's id. Reads need Browse; a proposal needs the same
+ * permissions as Approve, and still writes nothing to Jira.
+ */
+export async function agentAction(deps: AppDeps, v: Viewer, name: 'draft-replies' | 'list-weakest-folds' | 'explain-refusal' | 'propose-fold', input: Record<string, unknown>): Promise<string> {
+  const ctx = { store: deps.store, now: deps.now };
+  if (name === 'propose-fold') await require(v, AGENT_PERMS);
+  else await require(v, ['BROWSE_PROJECTS']);
+  const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
+  switch (name) {
+    case 'draft-replies':
+      return draftReplyFacts(ctx, v.projectId, input.stormId);
+    case 'list-weakest-folds':
+      return weakestFoldsText(ctx, v.projectId, input.stormId);
+    case 'explain-refusal':
+      return explainRefusalText(ctx, v.projectId, input.issueKey);
+    case 'propose-fold':
+      return proposeFold(ctx, cfg, { ...input, actor: v.accountId });
+  }
 }
 
 export async function approve(deps: AppDeps, v: Viewer, input: Omit<ApproveInput, 'accountId'>) {
@@ -229,7 +261,12 @@ export async function approve(deps: AppDeps, v: Viewer, input: Omit<ApproveInput
   const snap = typeof input.previewId === 'string' ? await deps.store.getPreview(input.previewId) : null;
   if (!snap) throw new NotFound('This preview is gone. Review the storm again.');
   await stormIn(deps.store, v, snap.stormId);
-  return approveFold({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold }, { ...input, accountId: v.accountId });
+  const r = await approveFold({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold }, { ...input, accountId: v.accountId });
+  // A Rovo proposal's undecided suggestions are decided by the Approve itself: excluded = accepted, otherwise kept.
+  if (input.proposalJobId && r.jobId === input.proposalJobId)
+    for (const s of await deps.store.suggestions(r.jobId))
+      if (s.state === 'PENDING') await deps.store.decideSuggestion(r.jobId, s.issueKey, (input.excludedKeys ?? []).includes(s.issueKey) ? 'ACCEPTED' : 'KEPT', v.accountId);
+  return r;
 }
 
 export async function jobControl(deps: AppDeps, v: Viewer, input: { jobId?: unknown; op?: unknown }) {

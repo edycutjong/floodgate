@@ -6,6 +6,7 @@
  * Affected-row semantics: MySQL/TiDB report CHANGED rows. Every guarded UPDATE therefore changes at least one column
  * (`rev = rev + 1` on fold_job, a strictly increasing lease expiry on storm), so "affected = 1" means "matched".
  */
+import { compareKeys } from '../core/scorer';
 import type { RefusalCode } from '../core/types';
 import type {
   ArrivalRow,
@@ -20,6 +21,7 @@ import type {
   SeedProgress,
   Storm,
   Store,
+  Suggestion,
 } from './types';
 import { TERMINAL_ITEM } from './types';
 
@@ -419,6 +421,24 @@ export class SqlStore implements Store {
   async variants(jobId: string) {
     const r = await this.db.query<{ org_id: unknown; body: unknown }>(`SELECT org_id, body FROM reply_variant WHERE job_id = ?`, [jobId]);
     return Object.fromEntries(r.map((x) => [s(x.org_id), s(x.body)]));
+  }
+
+  async saveSuggestions(jobId: string, rows: readonly { issueKey: string; reason: string }[]) {
+    await this.db.update(`DELETE FROM suggested_exclusion WHERE job_id = ?`, [jobId]);
+    for (const r of rows)
+      await this.db.update(`INSERT INTO suggested_exclusion (job_id, issue_key, reason, state) VALUES (?, ?, ?, 'PENDING') ON DUPLICATE KEY UPDATE reason = reason`, [jobId, r.issueKey, r.reason.slice(0, 512)]);
+  }
+  async suggestions(jobId: string) {
+    const r = await this.db.query<Row>(`SELECT * FROM suggested_exclusion WHERE job_id = ?`, [jobId]);
+    return r
+      .map((x) => ({ jobId: s(x.job_id), issueKey: s(x.issue_key), reason: s(x.reason), state: s(x.state) as Suggestion['state'], decidedBy: x.decided_by === null ? null : s(x.decided_by) }))
+      .sort((a, b) => compareKeys(a.issueKey, b.issueKey));
+  }
+  async decideSuggestion(jobId: string, issueKey: string, state: 'ACCEPTED' | 'KEPT', accountId: string) {
+    const r = await this.db.query<Row>(`SELECT issue_key FROM suggested_exclusion WHERE job_id = ? AND issue_key = ?`, [jobId, issueKey]);
+    if (!r.length) return false;
+    await this.db.update(`UPDATE suggested_exclusion SET state = ?, decided_by = ? WHERE job_id = ? AND issue_key = ?`, [state, accountId, jobId, issueKey]);
+    return true;
   }
 
   async saveRefusals(rows: RefusalRow[]) {

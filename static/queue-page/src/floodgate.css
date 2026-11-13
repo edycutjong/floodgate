@@ -94,3 +94,9 @@ button.link { border: 0; padding: 0 4px; color: var(--ds-link, #0c66e4); backgro
 .first-hint { padding: 8px 12px; background: var(--sunken); border-radius: 3px; }
 .diag { margin-top: 40px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .gauge-level, .bar div, button { transition: none; } }
+
+.proposal { border-left: 3px solid var(--fg-accent, #0c66e4); padding: 6px 10px; background: var(--ds-background-neutral, #f1f2f4); margin: 8px 0; }
+.rovo-note { color: var(--ds-text-subtle, #44546f); font-size: 0.92em; }
+.variants { margin: 8px 0; }
+.variants label { display: block; margin: 4px 0; }
+.variants textarea { width: 100%; }

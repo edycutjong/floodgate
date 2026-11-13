@@ -85,6 +85,7 @@ resolver.define('approveFold', async ({ payload, context }) => {
     proposalJobId: typeof x.proposalJobId === 'string' ? x.proposalJobId : undefined,
   });
 });
+resolver.define('decideSuggestion', async ({ payload, context }) => app.decideSuggestion(deps(), viewerOf(context), payload as P));
 resolver.define('jobControl', async ({ payload, context }) => app.jobControl(deps(), viewerOf(context), payload as P));
 resolver.define('jobLog', async ({ payload, context }) => app.jobLog(deps(), viewerOf(context), payload as P));
 resolver.define('resolveIncident', async ({ payload, context }) => app.resolve(deps(), viewerOf(context), payload as P));
@@ -218,22 +219,43 @@ interface ActionPayload {
   context?: { jira?: { projectKey?: string } };
 }
 
-/** get-storm (GET): every live storm in a project, with its id, plus per-service velocity. Reads only. */
-export async function getStormAction(payload: ActionPayload): Promise<string> {
+/** The invoking user as Jira sees them. Action inputs never decide authorization (docs: "never rely on values passed as inputs"). */
+async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   const projectKey = payload.projectKey ?? payload.context?.jira?.projectKey;
   if (!projectKey || !/^[A-Z][A-Z0-9_]*$/.test(projectKey)) return 'Which service project? Give me its key, for example SUP.';
   await requirePermission(projectKey, 'BROWSE_PROJECTS');
   await ensureSchema();
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;
-  const viewer: Viewer = { accountId: 'rovo', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
-  const d = deps();
-  const st = await app.getState({ ...d, pushSeed: async () => {} }, viewer);
+  return { accountId: 'rovo', projectId: String(project.id), projectKey, permissions: async (keys) => asUser().myPermissions(projectKey, [...keys]) };
+}
+
+/** get-storm (GET): every live storm in a project, with its id, plus per-service velocity. Reads only. */
+export async function getStormAction(payload: ActionPayload): Promise<string> {
+  const viewer = await actionViewer(payload);
+  if (typeof viewer === 'string') return viewer;
+  const st = await app.getState({ ...deps(), pushSeed: async () => {} }, viewer);
   const lines = st.gauges.map((g) => `request type ${g.serviceKey}: ${g.count} in the last ${st.windowMin} min (storm at ${g.threshold})`);
   for (const a of st.active)
     lines.push(`storm ${a.storm.stormId} on request type ${a.storm.serviceKey}: ${a.storm.phase.toLowerCase()}, ${a.storm.activity.toLowerCase()}, peak ${a.storm.peakV} vs threshold ${a.storm.threshold}`);
-  return lines.length ? `Floodgate, ${projectKey}:\n${lines.join('\n')}` : `Floodgate, ${projectKey}: no requests in the last ${st.windowMin} minutes. No storm.`;
+  return lines.length ? `Floodgate, ${viewer.projectKey}:\n${lines.join('\n')}` : `Floodgate, ${viewer.projectKey}: no requests in the last ${st.windowMin} minutes. No storm.`;
 }
+
+/** The four agent actions share one path: viewer from Jira, then the tested app-layer function. */
+const agentFn = (name: Parameters<typeof app.agentAction>[2]) => async (payload: ActionPayload & Record<string, unknown>): Promise<string> => {
+  const viewer = await actionViewer(payload);
+  if (typeof viewer === 'string') return viewer;
+  try {
+    return await app.agentAction({ ...deps(), pushSeed: async () => {} }, viewer, name, payload);
+  } catch (e) {
+    if (e instanceof app.Forbidden) return `You do not have the Jira permissions this needs on ${viewer.projectKey}: ${e.message}`;
+    throw e;
+  }
+};
+export const draftRepliesAction = agentFn('draft-replies');
+export const explainRefusalAction = agentFn('explain-refusal');
+export const listWeakestFoldsAction = agentFn('list-weakest-folds');
+export const proposeFoldAction = agentFn('propose-fold');
 
 // ---------------------------------------------------------------- schedules
 /** Every 5 minutes: revive approved jobs nobody is running. Reconcile runs on page open (getState). */

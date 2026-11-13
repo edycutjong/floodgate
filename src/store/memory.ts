@@ -13,6 +13,7 @@ import {
   type PreviewSnapshot,
   type ProjectConfig,
   type RefusalRow,
+  type Suggestion,
   type SeedItem,
   type SeedProgress,
   type Storm,
@@ -32,6 +33,7 @@ export class MemoryStore implements Store {
   claims = new Map<string, string>();
   variantRows = new Map<string, Record<string, string>>();
   refusalRows = new Map<string, RefusalRow>();
+  suggestionRows = new Map<string, Suggestion[]>();
   auditRows: AuditEvent[] = [];
   seedRows = new Map<string, SeedProgress>();
   seedItemRows = new Map<string, SeedItem>();
@@ -227,6 +229,24 @@ export class MemoryStore implements Store {
   }
   async variants(jobId: string) {
     return { ...(this.variantRows.get(jobId) ?? {}) };
+  }
+
+  async saveSuggestions(jobId: string, rows: readonly { issueKey: string; reason: string }[]) {
+    const seen = new Set<string>();
+    this.suggestionRows.set(
+      jobId,
+      rows.filter((r) => !seen.has(r.issueKey) && seen.add(r.issueKey)).map((r) => ({ jobId, issueKey: r.issueKey, reason: r.reason, state: 'PENDING' as const, decidedBy: null })),
+    );
+  }
+  async suggestions(jobId: string) {
+    return clone((this.suggestionRows.get(jobId) ?? []).slice().sort((a, b) => compareKeys(a.issueKey, b.issueKey)));
+  }
+  async decideSuggestion(jobId: string, issueKey: string, state: 'ACCEPTED' | 'KEPT', accountId: string) {
+    const r = (this.suggestionRows.get(jobId) ?? []).find((x) => x.issueKey === issueKey);
+    if (!r) return false;
+    r.state = state;
+    r.decidedBy = accountId;
+    return true;
   }
 
   async saveRefusals(rows: RefusalRow[]) {

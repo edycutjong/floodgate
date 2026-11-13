@@ -221,6 +221,17 @@ export const MIGRATIONS: [name: string, ddl: string][] = [
   ],
   ['v017_velocity_bucket_minute', `CREATE INDEX ix_minute ON velocity_bucket (minute_ms)`],
   ['v018_request_seen_created', `CREATE INDEX ix_created ON request_seen (created_ms)`],
+  [
+    'v019_suggested_exclusion',
+    `CREATE TABLE IF NOT EXISTS suggested_exclusion (
+      job_id VARCHAR(36) NOT NULL,
+      issue_key VARCHAR(32) NOT NULL,
+      reason VARCHAR(512) NOT NULL,
+      state VARCHAR(8) NOT NULL DEFAULT 'PENDING',
+      decided_by VARCHAR(64) NULL,
+      PRIMARY KEY (job_id, issue_key)
+    )`,
+  ],
 ];
 
 let applied = false;

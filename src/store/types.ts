@@ -185,6 +185,16 @@ export interface RefusalRow {
   score: number | null;
 }
 
+/** Rovo's subtract-only suggestion for one fold row; the lead accepts or keeps it on the review screen. */
+export type SuggestionState = 'PENDING' | 'ACCEPTED' | 'KEPT';
+export interface Suggestion {
+  jobId: string;
+  issueKey: string;
+  reason: string;
+  state: SuggestionState;
+  decidedBy: string | null;
+}
+
 export interface AuditEvent {
   atMs: number;
   actor: string;
@@ -280,6 +290,12 @@ export interface Store {
 
   saveVariants(jobId: string, variants: Record<string, string>): Promise<void>;
   variants(jobId: string): Promise<Record<string, string>>;
+
+  /** Replaces the job's suggestions (a re-proposal starts clean). */
+  saveSuggestions(jobId: string, rows: readonly { issueKey: string; reason: string }[]): Promise<void>;
+  suggestions(jobId: string): Promise<Suggestion[]>;
+  /** True if a PENDING-or-decided row matched; the lead may change a decision until Approve. */
+  decideSuggestion(jobId: string, issueKey: string, state: 'ACCEPTED' | 'KEPT', accountId: string): Promise<boolean>;
 
   saveRefusals(rows: RefusalRow[]): Promise<void>;
   refusal(issueKey: string): Promise<RefusalRow | null>;

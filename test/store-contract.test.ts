@@ -136,6 +136,24 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     expect((await store.auditFor('s-p'))[0]!.action).toBe('APPROVE_FOLD');
   });
 
+  it('suggested exclusions: saved per job, replaced on a re-proposal, decided per row', async () => {
+    await store.saveSuggestions('j-sg', [
+      { issueKey: 'SUP-9', reason: 'Billing, not sign-in' },
+      { issueKey: 'SUP-2', reason: 'How-to question' },
+      { issueKey: 'SUP-9', reason: 'duplicate key ignored' },
+    ]);
+    const first = await store.suggestions('j-sg');
+    expect(first.map((x) => [x.issueKey, x.state, x.decidedBy])).toEqual([['SUP-2', 'PENDING', null], ['SUP-9', 'PENDING', null]]);
+    expect(first[1]!.reason).toBe('Billing, not sign-in');
+    expect(await store.decideSuggestion('j-sg', 'SUP-2', 'ACCEPTED', 'acc-1')).toBe(true);
+    expect(await store.decideSuggestion('j-sg', 'SUP-9', 'KEPT', 'acc-1')).toBe(true);
+    expect(await store.decideSuggestion('j-sg', 'SUP-77', 'KEPT', 'acc-1')).toBe(false);
+    expect((await store.suggestions('j-sg')).map((x) => [x.issueKey, x.state, x.decidedBy])).toEqual([['SUP-2', 'ACCEPTED', 'acc-1'], ['SUP-9', 'KEPT', 'acc-1']]);
+    await store.saveSuggestions('j-sg', [{ issueKey: 'SUP-3', reason: 'later' }]);
+    expect((await store.suggestions('j-sg')).map((x) => [x.issueKey, x.state])).toEqual([['SUP-3', 'PENDING']]);
+    expect(await store.suggestions('j-none')).toEqual([]);
+  });
+
   it('seed progress round-trips; the seed lease has one holder; seed items upsert', async () => {
     const p = {
       projectId: 'p-seed', seedJobId: 'job-1', step: 'PREFLIGHT' as const, failedStep: null, doneCount: 0, total: 0, lastError: null,
