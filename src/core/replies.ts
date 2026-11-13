@@ -1,0 +1,92 @@
+/**
+ * Replies and the organization boundary (D5). A reply is chosen by the request's OWN organization only, and is checked
+ * for foreign tokens before it is posted: no other request's key, no other reporter's name, no other organization's
+ * name or id, and no internal parent key. A violation fails the item; it is never posted.
+ */
+
+/** Visible reference line; the executor's replay scan finds an earlier post of this job by it. */
+export function refLine(jobId: string): string {
+  return `Ref FG-${jobId.slice(0, 8)}`;
+}
+
+export function withRef(body: string, jobId: string): string {
+  return `${body.trimEnd()}\n\n${refLine(jobId)}`;
+}
+
+export function hasRef(text: string, jobId: string): boolean {
+  return text.includes(refLine(jobId));
+}
+
+/**
+ * The variant for exactly one organization; a request in zero or several organizations gets the canonical reply (a
+ * variant written for one org must never reach a request that also belongs to another).
+ */
+export function variantFor(orgIds: readonly string[], variants: Readonly<Record<string, string>>): string | null {
+  if (orgIds.length !== 1) return null;
+  return variants[orgIds[0]!] ?? null;
+}
+
+export function chooseReply(orgIds: readonly string[], variants: Readonly<Record<string, string>>, canonical: string): string {
+  return variantFor(orgIds, variants) ?? canonical;
+}
+
+export interface BoundaryParty {
+  key: string;
+  orgIds: readonly string[];
+  orgNames?: readonly string[];
+  reporterName?: string;
+}
+
+export interface BoundaryContext {
+  self: BoundaryParty;
+  /** Every other request in the job (and the storm's snapshot). */
+  others: readonly BoundaryParty[];
+  /** Internal keys a customer must never see (the parent incident). */
+  internalKeys?: readonly string[];
+}
+
+function escape(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Exact issue key: SUP-12 does not match inside SUP-123 or XSUP-12. */
+function containsKey(text: string, key: string): boolean {
+  return new RegExp(`(?<![A-Za-z0-9])${escape(key)}(?![0-9])`).test(text);
+}
+
+function containsWord(text: string, word: string): boolean {
+  const w = word.trim();
+  if (w.length < 3) return false; // a 1–2 letter name would match everywhere; such names are not identifying
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(w)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+}
+
+/** Returns the foreign tokens found (empty = safe to post). */
+export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
+  const found = new Set<string>();
+  const ownOrgIds = new Set(ctx.self.orgIds);
+  const ownOrgNames = new Set((ctx.self.orgNames ?? []).map((x) => x.toLowerCase()));
+  const ownReporter = ctx.self.reporterName?.toLowerCase();
+  for (const k of ctx.internalKeys ?? []) if (containsKey(body, k)) found.add(k);
+  for (const o of ctx.others) {
+    if (o.key !== ctx.self.key && containsKey(body, o.key)) found.add(o.key);
+    if (o.reporterName && o.reporterName.toLowerCase() !== ownReporter && containsWord(body, o.reporterName)) found.add(o.reporterName);
+    o.orgIds.forEach((id, i) => {
+      if (ownOrgIds.has(id)) return;
+      const name = o.orgNames?.[i];
+      if (name && !ownOrgNames.has(name.toLowerCase()) && containsWord(body, name)) found.add(name);
+      if (id.length >= 3 && containsWord(body, id)) found.add(id);
+    });
+  }
+  return [...found];
+}
+
+export class BoundaryViolation extends Error {
+  constructor(readonly tokens: string[]) {
+    super(`Reply withheld: it names another customer's request or organization (${tokens.length} token(s))`);
+  }
+}
+
+export function assertNoForeignTokens(body: string, ctx: BoundaryContext): void {
+  const t = foreignTokens(body, ctx);
+  if (t.length) throw new BoundaryViolation(t);
+}

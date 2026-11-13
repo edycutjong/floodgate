@@ -159,6 +159,11 @@ export interface SnapRow {
   orgIds: string[];
   matched: string[];
   summary: string;
+  /** Boundary check inputs (D5): names a reply to someone else must never contain. */
+  orgNames?: string[];
+  reporterName?: string;
+  /** Chip text shown on the review screen (refused rows). */
+  chip?: string;
 }
 
 export interface PreviewSnapshot {

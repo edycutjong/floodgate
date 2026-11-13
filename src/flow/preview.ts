@@ -1,0 +1,134 @@
+/**
+ * Review-storm preview: universe (JQL since t0 − 24 h, joined with the arrival ledger) → deterministic gate → scorer,
+ * stored as a preview_snapshot so Approve certifies exactly what the lead saw and never rescores.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { gateChip } from '../core/gate';
+import { buildPreview, keySetHash, type Preview, type Refused } from '../core/plan';
+import type { Req } from '../core/types';
+import type { IssueSnapshot, JiraPort } from './ports';
+import type { PreviewSnapshot, ProjectConfig, RefusalRow, SnapRow, Storm, Store } from '../store/types';
+
+export const PARENT_LABEL_PREFIX = 'floodgate-storm-';
+export const UNIVERSE_CAP = 500;
+
+export interface PreviewResult {
+  previewId: string;
+  stormId: string;
+  t0Ms: number;
+  serviceSet: string[];
+  sFold: number;
+  sFoldFloor: number;
+  rows: SnapRow[];
+  counts: Preview['counts'];
+  /** Hash of the fold set at sFold; Approve must echo the hash of the set it shows. */
+  keySetHash: string;
+  truncated: boolean;
+}
+
+export function notSimilarChip(x: Pick<Refused, 'score' | 'howTo' | 'codeOnly'>, sFold: number, sTextMin: number): string {
+  if (x.codeOnly?.length) return `Shares the error code ${x.codeOnly.join(', ')} but not the symptom (text ${sTextMin.toFixed(2)} needed)`;
+  if (x.howTo) return `Reads as a how-to question, not this outage (${x.score.toFixed(2)} < ${sFold.toFixed(2)})`;
+  return `Not similar enough (${x.score.toFixed(2)} < ${sFold.toFixed(2)})`;
+}
+
+/** Fold set at a threshold from a stored snapshot: gate-passed rows and plain NOT_SIMILAR rows at or above it. */
+export function foldFromSnapshot(snap: Pick<PreviewSnapshot, 'rows'>, sFold: number): string[] {
+  return snap.rows
+    .filter((r) => (r.code === null || (r.code === 'NOT_SIMILAR' && !r.codeOnly)) && r.score >= sFold)
+    .map((r) => r.key);
+}
+
+export function toReq(i: IssueSnapshot, ledger: { serviceKey: string; isCustomer: boolean; orgIds: string[] } | undefined, claimedBy: string | undefined, linkType: string): Req {
+  const inward = i.links.find((l) => l.direction === 'inward' && l.typeName === linkType);
+  const isFloodgate = i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX));
+  return {
+    key: i.key,
+    service: ledger?.serviceKey ?? i.serviceKey ?? '',
+    createdMs: i.createdMs,
+    summary: i.summary,
+    description: i.description,
+    statusCategory: i.statusCategory,
+    linked: Boolean(inward) || isFloodgate || claimedBy !== undefined,
+    linkedTo: inward?.otherKey ?? (claimedBy ? 'another fold' : undefined),
+    labels: i.labels,
+    isCustomer: ledger?.isCustomer ?? i.reporter.accountType === 'customer',
+    orgId: (ledger?.orgIds ?? i.orgs.map((o) => o.id))[0],
+  };
+}
+
+export async function computePreview(
+  deps: { store: Store; jira: JiraPort; now: () => number },
+  storm: Storm,
+  cfg: ProjectConfig,
+  extraServices: readonly string[] = [],
+  serviceName: (id: string) => string = (id) => id,
+): Promise<PreviewResult> {
+  const { store, jira, now } = deps;
+  const since = storm.t0Ms - 24 * 3600_000;
+  const issues = (await jira.searchIssues(storm.projectId, since)).filter(
+    (i) => i.serviceKey !== null || !i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX)),
+  );
+  const truncated = issues.length > UNIVERSE_CAP;
+  const ledger = new Map((await store.ledger(storm.projectId, since)).map((a) => [a.issueKey, a]));
+  const claims = await store.claimedBy(issues.map((i) => i.key));
+  const parents = issues.filter((i) => i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))).map((i) => i.key);
+  const cands = issues.filter((i) => !parents.includes(i.key)).map((i) => toReq(i, ledger.get(i.key), claims[i.key], cfg.linkTypeName));
+  const byKey = new Map(issues.map((i) => [i.key, i]));
+  const sigma = [...new Set([storm.serviceKey, ...extraServices])];
+  const scorer = { sFold: cfg.sFold, sNear: cfg.sNear, sFoldFloor: cfg.sFoldFloor, sTextMin: cfg.sTextMin };
+  const p = buildPreview({ candidates: cands, stormService: storm.serviceKey, sigma: new Set(sigma), t0: storm.t0Ms, scorer });
+
+  const reqBy = new Map(cands.map((r) => [r.key, r]));
+  const fmt = (ms: number) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
+  const rows: SnapRow[] = [];
+  const refusals: RefusalRow[] = [];
+  const mk = (key: string, score: number, code: SnapRow['code'], matched: string[], codeOnly: boolean, chip?: string): SnapRow => {
+    const i = byKey.get(key)!;
+    const r = reqBy.get(key)!;
+    return {
+      key,
+      service: r.service,
+      createdMs: r.createdMs,
+      score: Number.isFinite(score) ? Math.round(score * 1000) / 1000 : 0,
+      code,
+      codeOnly,
+      orgIds: ledger.get(key)?.orgIds ?? i.orgs.map((o) => o.id),
+      orgNames: i.orgs.map((o) => o.name),
+      reporterName: i.reporter.displayName,
+      matched,
+      summary: i.summary,
+      ...(chip ? { chip } : {}),
+    };
+  };
+  for (const f of p.fold) rows.push(mk(f.key, f.score, null, f.matched, false));
+  for (const x of p.refused) {
+    const chip =
+      x.code === 'NOT_SIMILAR' ? notSimilarChip(x, cfg.sFold, cfg.sTextMin) : gateChip(x.code, reqBy.get(x.key)!, { serviceName, formatTime: fmt }, storm.t0Ms);
+    rows.push(mk(x.key, x.score, x.code, x.matched, Boolean(x.codeOnly?.length), chip));
+    refusals.push({ stormId: storm.stormId, issueKey: x.key, code: x.code, detail: chip, score: Number.isFinite(x.score) ? Math.round(x.score * 1000) / 1000 : null });
+  }
+  const snapshot: PreviewSnapshot = {
+    previewId: randomUUID(),
+    stormId: storm.stormId,
+    createdMs: now(),
+    serviceSet: sigma,
+    centroidVersion: createHash('sha256').update(`${p.centroidKey}|${p.universe.join(',')}`).digest('hex').slice(0, 16),
+    t0Ms: storm.t0Ms,
+    rows,
+  };
+  await store.savePreview(snapshot);
+  await store.saveRefusals(refusals);
+  return {
+    previewId: snapshot.previewId,
+    stormId: storm.stormId,
+    t0Ms: storm.t0Ms,
+    serviceSet: sigma,
+    sFold: cfg.sFold,
+    sFoldFloor: cfg.sFoldFloor,
+    rows,
+    counts: p.counts,
+    keySetHash: keySetHash(p.fold.map((f) => f.key)),
+    truncated,
+  };
+}
