@@ -59,3 +59,13 @@ describe('boundary hardening (a2a r03)', () => {
     expect(foreignTokens('Organization 502 is affected too.', ctx)).toEqual(['502']);
   });
 });
+
+describe('the ref-line exemption', () => {
+  const ctx = { self: { key: 'SUP-1', orgIds: ['11'], orgNames: ['Birchwood Dental'] }, others: [{ key: 'SUP-999', orgIds: ['12'], orgNames: ['Acme Freight'] }], projectKey: 'SUP' };
+  it('covers only the generated last line; a lookalike in the text is scanned', () => {
+    expect(foreignTokens(withRef('We are fixing sign-in.', '0f3a9c2e-1111-2222-3333-444455556666'), ctx)).toEqual([]);
+    expect(foreignTokens(withRef('We are fixing sign-in.', 'cascade-9b8a7c6d-1111'), ctx)).toEqual([]);
+    expect(foreignTokens('Please see Ref FG-SUP-999 for details.', ctx)).toEqual(['SUP-999']);
+    expect(foreignTokens('Please see Ref FG-Acme Freight.', ctx)).toEqual(['Acme Freight']);
+  });
+});

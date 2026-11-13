@@ -67,8 +67,12 @@ function containsWord(text: string, word: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escape(w)}(?![\\p{L}\\p{N}])`, w.length === 2 ? 'u' : 'iu').test(text);
 }
 
-/** The visible reference line is ours, not a customer's request key: it is never scanned. */
-const REF_RE = /\bRef FG-[0-9A-Za-z-]+/g;
+/**
+ * The visible reference line is ours, not a customer's request key: only the exact line `withRef` appends (last line,
+ * `Ref FG-<8 hex>` or `Ref FG-close-<8 hex>`) is exempt. Anything else that merely looks like a ref ("Ref FG-SUP-999",
+ * "Ref FG-Acme") is scanned like the rest of the reply.
+ */
+const REF_RE = /(?:^|\n)Ref FG-(?:close-)?[0-9a-f]{8}\s*$/;
 
 /** Returns the foreign tokens found (empty = safe to post). */
 export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
@@ -76,7 +80,7 @@ export function foreignTokens(body: string, ctx: BoundaryContext): string[] {
   const ownOrgIds = new Set(ctx.self.orgIds);
   const ownOrgNames = new Set((ctx.self.orgNames ?? []).map((x) => x.toLowerCase()));
   const ownReporter = ctx.self.reporterName?.toLowerCase();
-  body = body.replace(REF_RE, ' ');
+  body = body.replace(REF_RE, '');
   for (const k of ctx.internalKeys ?? []) if (containsKey(body, k)) found.add(k);
   if (ctx.projectKey) {
     // Generic replies name no request at all: any key of this project other than the request's own is refused.
