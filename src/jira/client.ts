@@ -1,0 +1,242 @@
+/**
+ * Typed Jira Cloud + JSM REST calls used by Floodgate. Transport-agnostic: in Forge the transport wraps
+ * `api.asApp().requestJira(route…)` (or `asUser`), in tests it is a fake. Every path is built with a tagged template so
+ * the Forge adapter can pass it through `route`, which escapes path parameters.
+ */
+
+export interface PathT {
+  strings: readonly string[];
+  values: (string | number)[];
+}
+
+/** Tagged template that records a path for the transport (Forge: `route(strings, ...values)`). */
+export function p(strings: TemplateStringsArray, ...values: (string | number)[]): PathT {
+  return { strings: [...strings], values };
+}
+
+export function renderPath(x: PathT): string {
+  return x.strings.reduce((acc, s, i) => acc + s + (i < x.values.length ? encodeURIComponent(String(x.values[i])) : ''), '');
+}
+
+export interface HttpResult {
+  status: number;
+  retryAfterSec: number | null;
+  body: unknown;
+}
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+export interface Transport {
+  request(method: Method, path: PathT, body?: unknown): Promise<HttpResult>;
+}
+
+export type Outcome = 'OK' | 'RETRY' | 'UNKNOWN' | 'FATAL';
+
+/**
+ * 2xx → OK. 429 / 503 → RETRY (honour Retry-After). Other 5xx and transport errors on a WRITE → UNKNOWN: the write may
+ * have committed, so the caller re-reads before retrying (never a blind second POST). 5xx on a read → RETRY. 4xx → FATAL.
+ */
+export function classify(status: number, isWrite: boolean): Outcome {
+  if (status >= 200 && status < 300) return 'OK';
+  if (status === 429 || status === 503) return 'RETRY';
+  if (status >= 500 || status === 0) return isWrite ? 'UNKNOWN' : 'RETRY';
+  return 'FATAL';
+}
+
+export class JiraError extends Error {
+  constructor(
+    readonly outcome: Outcome,
+    readonly status: number,
+    readonly path: string,
+    readonly retryAfterSec: number | null,
+    readonly body: unknown,
+  ) {
+    super(`${outcome} ${status} on ${path}`);
+  }
+}
+
+export interface ServiceDeskRequest {
+  issueId: string;
+  issueKey: string;
+  requestTypeId: string;
+  serviceDeskId: string;
+  reporterAccountId: string;
+  createdMs: number;
+}
+
+export interface Transition {
+  id: string;
+  name: string;
+  toStatusCategory: string;
+  requiredFields: string[];
+}
+
+export class JiraClient {
+  constructor(private readonly t: Transport) {}
+
+  private async call<T>(method: Method, path: PathT, body?: unknown): Promise<T> {
+    let res: HttpResult;
+    try {
+      res = await this.t.request(method, path, body);
+    } catch (e) {
+      throw new JiraError(method === 'GET' ? 'RETRY' : 'UNKNOWN', 0, renderPath(path), null, String(e));
+    }
+    const outcome = classify(res.status, method !== 'GET');
+    if (outcome !== 'OK') throw new JiraError(outcome, res.status, renderPath(path), res.retryAfterSec, res.body);
+    return res.body as T;
+  }
+
+  /** JSM request facts for a Jira issue; null when the issue is not a service-desk request (404). */
+  async getRequest(issueIdOrKey: string): Promise<ServiceDeskRequest | null> {
+    try {
+      const r = await this.call<{
+        issueId: string;
+        issueKey: string;
+        requestTypeId: string;
+        serviceDeskId: string;
+        reporter?: { accountId?: string };
+        createdDate?: { epochMillis?: number };
+      }>('GET', p`/rest/servicedeskapi/request/${issueIdOrKey}`);
+      return {
+        issueId: String(r.issueId),
+        issueKey: r.issueKey,
+        requestTypeId: String(r.requestTypeId),
+        serviceDeskId: String(r.serviceDeskId),
+        reporterAccountId: r.reporter?.accountId ?? '',
+        createdMs: r.createdDate?.epochMillis ?? 0,
+      };
+    } catch (e) {
+      if (e instanceof JiraError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Enhanced JQL search, paged with nextPageToken until exhausted. */
+  async *searchJql(jql: string, fields: string[], pageSize = 100): AsyncGenerator<{ id: string; key: string; fields: Record<string, unknown> }> {
+    let nextPageToken: string | undefined;
+    do {
+      const page = await this.call<{ issues: { id: string; key: string; fields: Record<string, unknown> }[]; nextPageToken?: string }>(
+        'POST',
+        p`/rest/api/3/search/jql`,
+        { jql, fields, maxResults: pageSize, ...(nextPageToken ? { nextPageToken } : {}) },
+      );
+      for (const i of page.issues ?? []) yield i;
+      nextPageToken = page.nextPageToken;
+    } while (nextPageToken);
+  }
+
+  async createIssue(input: { projectId: string; issueTypeId: string; summary: string; descriptionText: string; labels: string[] }) {
+    return this.call<{ id: string; key: string }>('POST', p`/rest/api/3/issue`, {
+      fields: {
+        project: { id: input.projectId },
+        issuetype: { id: input.issueTypeId },
+        summary: input.summary,
+        description: adf(input.descriptionText),
+        labels: input.labels,
+      },
+    });
+  }
+
+  /**
+   * Issue link. For "Problem/Incident" the parent is the OUTWARD issue ("causes") and the request the INWARD one
+   * ("is caused by") — direction to be confirmed live (spike item zero) before the verifier relies on it.
+   */
+  async createIssueLink(typeName: string, outwardKey: string, inwardKey: string): Promise<void> {
+    await this.call('POST', p`/rest/api/3/issueLink`, { type: { name: typeName }, outwardIssue: { key: outwardKey }, inwardIssue: { key: inwardKey } });
+  }
+
+  async getIssueLinks(key: string) {
+    const r = await this.call<{ fields: { issuelinks?: { id: string; type: { name: string; inward: string; outward: string }; inwardIssue?: { key: string }; outwardIssue?: { key: string } }[] } }>(
+      'GET',
+      p`/rest/api/3/issue/${key}?fields=issuelinks`,
+    );
+    return r.fields.issuelinks ?? [];
+  }
+
+  async listLinkTypes() {
+    const r = await this.call<{ issueLinkTypes: { id: string; name: string; inward: string; outward: string }[] }>('GET', p`/rest/api/3/issueLinkType`);
+    return r.issueLinkTypes;
+  }
+
+  /** Public reply on the customer's own request (JSM: visible on the portal). */
+  async addPublicComment(issueKey: string, body: string) {
+    return this.call<{ id: string; public: boolean }>('POST', p`/rest/servicedeskapi/request/${issueKey}/comment`, { body, public: true });
+  }
+
+  async getTransitions(issueKey: string): Promise<Transition[]> {
+    const r = await this.call<{ transitions: { id: string; name: string; to: { statusCategory: { key: string } }; fields?: Record<string, { required: boolean }> }[] }>(
+      'GET',
+      p`/rest/api/3/issue/${issueKey}/transitions?expand=transitions.fields`,
+    );
+    return r.transitions.map((t) => ({
+      id: t.id,
+      name: t.name,
+      toStatusCategory: t.to.statusCategory.key,
+      requiredFields: Object.entries(t.fields ?? {})
+        .filter(([, f]) => f.required)
+        .map(([k]) => k),
+    }));
+  }
+
+  async transition(issueKey: string, transitionId: string, fields?: Record<string, unknown>): Promise<void> {
+    await this.call('POST', p`/rest/api/3/issue/${issueKey}/transitions`, { transition: { id: transitionId }, ...(fields ? { fields } : {}) });
+  }
+
+  /** Crash-safe marker on the issue itself: {jobId, role, step}. */
+  async setProperty(issueKey: string, name: string, value: unknown): Promise<void> {
+    await this.call('PUT', p`/rest/api/3/issue/${issueKey}/properties/${name}`, value);
+  }
+
+  async getProperty<T>(issueKey: string, name: string): Promise<T | null> {
+    try {
+      const r = await this.call<{ value: T }>('GET', p`/rest/api/3/issue/${issueKey}/properties/${name}`);
+      return r.value;
+    } catch (e) {
+      if (e instanceof JiraError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  async getParticipants(issueKey: string): Promise<string[]> {
+    const r = await this.call<{ values: { accountId: string }[] }>('GET', p`/rest/servicedeskapi/request/${issueKey}/participant`);
+    return r.values.map((v) => v.accountId);
+  }
+
+  async getProject(projectIdOrKey: string) {
+    return this.call<{ id: string; key: string; name: string; projectTypeKey: string; style?: string }>('GET', p`/rest/api/3/project/${projectIdOrKey}`);
+  }
+
+  /** Issue types usable in a project (for the internal parent: an issue type without a request type, V20). */
+  async listIssueTypes(projectId: string) {
+    return this.call<{ id: string; name: string; subtask: boolean }[]>('GET', p`/rest/api/3/issuetype/project?projectId=${projectId}`);
+  }
+
+  /** Field id of the JSM "Organizations" field (site-specific custom field id). */
+  async findFieldId(name: string): Promise<string | null> {
+    const fields = await this.call<{ id: string; name: string }[]>('GET', p`/rest/api/3/field`);
+    return fields.find((f) => f.name === name)?.id ?? null;
+  }
+
+  async getOrganizationIds(issueKey: string, orgFieldId: string): Promise<string[]> {
+    const r = await this.call<{ fields: Record<string, { id: number | string }[] | null> }>('GET', p`/rest/api/3/issue/${issueKey}?fields=${orgFieldId}`);
+    return (r.fields[orgFieldId] ?? []).map((o) => String(o.id));
+  }
+
+  /** Authorization: never trust context or inputs; ask Jira what the viewer may do. */
+  async myPermissions(projectKey: string, permissions: string[]): Promise<Record<string, boolean>> {
+    const r = await this.call<{ permissions: Record<string, { havePermission: boolean }> }>(
+      'GET',
+      p`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${permissions.join(',')}`,
+    );
+    return Object.fromEntries(permissions.map((k) => [k, r.permissions[k]?.havePermission === true]));
+  }
+}
+
+/** Minimal Atlassian Document Format: one paragraph per line. */
+export function adf(text: string) {
+  return {
+    type: 'doc',
+    version: 1,
+    content: text.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })),
+  };
+}
