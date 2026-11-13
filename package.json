@@ -17,7 +17,8 @@
     "ci": "npm run typecheck && npm run lint && npm test && npm run test:seeder && npm run sim -- --check && npm run ui:build && npm run manifest:check",
     "manifest:check": "node scripts/check-manifest.cjs",
     "ui:build": "npm --prefix static/queue-page ci && npm --prefix static/queue-page run build",
-    "test:seeder": "python3 -I scripts/test_seed_plan.py"
+    "test:seeder": "python3 -I scripts/test_seed_plan.py",
+    "test:tidb": "docker start floodgate-tidb >/dev/null 2>&1 || docker run -d --name floodgate-tidb -p 4000:4000 pingcap/tidb:v8.5.1 >/dev/null; sleep 4; FLOODGATE_TIDB_URL=mysql://root@127.0.0.1:4000 vitest run test/store-contract.test.ts"
   },
   "dependencies": {
     "@forge/api": "^8.5.0",
@@ -31,6 +32,7 @@
     "@types/node": "^22.20.5",
     "eslint": "^10.14.0",
     "fast-check": "^4.10.2",
+    "mysql2": "^3.24.6",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",

@@ -1,0 +1,251 @@
+/**
+ * Persistence contract for the core flow. Two implementations run the same contract test suite: `MemoryStore` (tests,
+ * sim) and `SqlStore` (Forge SQL in production; a TiDB container in the integration test). Every method that guards a
+ * race returns whether it won (affected rows = 1), so callers never assume.
+ */
+import type { RefusalCode } from '../core/types';
+
+export interface ProjectConfig {
+  projectId: string;
+  projectKey: string;
+  windowMin: number;
+  kMult: number;
+  nMin: number;
+  baselineDays: number;
+  sFold: number;
+  sNear: number;
+  sFoldFloor: number;
+  sTextMin: number;
+  linkTypeName: string;
+  /** Transition name for "waiting on the parent" (onboarding maps it); null = leave the status alone. */
+  pendingTransition: string | null;
+  /** Transition name whose target is Done, used by the cascade; null = first transition into the Done category. */
+  doneTransition: string | null;
+  /** Issue type id for the internal parent (a type with no request type, so it never shows on the portal). */
+  parentIssueTypeId: string | null;
+  /** Organizations custom field id on this site. */
+  orgFieldId: string | null;
+  /** D7: the per-request minutes behind the handle-time ESTIMATE; user-editable. */
+  minutesPerRequest: number;
+  /** NULL = production profile; c = demo profile (W ÷ c). */
+  demoCompression: number | null;
+  lastReconcileAt: number | null;
+  reconcileInflightUntil: number | null;
+  updatedAt: number;
+}
+
+export function defaultConfig(projectId: string, projectKey: string, nowMs: number): ProjectConfig {
+  return {
+    projectId,
+    projectKey,
+    windowMin: 15,
+    kMult: 5,
+    nMin: 12,
+    baselineDays: 7,
+    sFold: 0.22,
+    sNear: 0.2,
+    sFoldFloor: 0.22,
+    sTextMin: 0.16,
+    linkTypeName: 'Problem/Incident',
+    pendingTransition: null,
+    doneTransition: null,
+    parentIssueTypeId: null,
+    orgFieldId: null,
+    minutesPerRequest: 5,
+    demoCompression: null,
+    lastReconcileAt: null,
+    reconcileInflightUntil: null,
+    updatedAt: nowMs,
+  };
+}
+
+export interface ArrivalRow {
+  issueId: string;
+  issueKey: string;
+  projectId: string;
+  serviceKey: string;
+  createdMs: number;
+  reporterId: string;
+  isCustomer: boolean;
+  orgIds: string[];
+  via: 'trigger' | 'reconcile' | 'backfill' | 'seed';
+}
+
+export type Activity = 'ACTIVE' | 'SUBSIDED';
+export type Phase = 'OPEN' | 'FOLDED' | 'CLOSING' | 'CLOSED' | 'DISMISSED';
+
+export interface Storm {
+  stormId: string;
+  projectId: string;
+  serviceKey: string;
+  t0Ms: number;
+  detectedMs: number;
+  subsidedMs: number | null;
+  peakV: number;
+  threshold: number;
+  baseline: number;
+  activity: Activity;
+  phase: Phase;
+  /** `projectId:serviceKey` while live; UNIQUE, so two detectors racing open exactly one storm. */
+  activeKey: string | null;
+  parentKey: string | null;
+  fixNote: string | null;
+  isDemo: boolean;
+  writerJob: string | null;
+  writerOwner: string | null;
+  writerUntilMs: number | null;
+}
+
+export type JobKind = 'FOLD' | 'CASCADE';
+export type JobStatus = 'PROPOSED' | 'APPROVED' | 'RUNNING' | 'PAUSED' | 'DONE' | 'PARTIAL' | 'FAILED' | 'SUPERSEDED' | 'DISMISSED';
+export const TERMINAL_JOB: readonly JobStatus[] = ['DONE', 'PARTIAL', 'FAILED', 'SUPERSEDED', 'DISMISSED'];
+
+export interface Job {
+  jobId: string;
+  stormId: string;
+  kind: JobKind;
+  fingerprint: string;
+  status: JobStatus;
+  proposedBy: 'rovo' | 'ui' | 'trigger' | null;
+  /** Atlassian accountId of the human who approved; null until then. Nothing customer-visible runs while null (D1). */
+  approvedBy: string | null;
+  approvedMs: number | null;
+  /** FOLD: the canonical reply. CASCADE: the fix note. */
+  replyCanonical: string;
+  heartbeatMs: number | null;
+  pausedBy: string | null;
+  startedMs: number | null;
+  finishedMs: number | null;
+  nTotal: number;
+  nDone: number;
+  nSkipped: number;
+  nFailed: number;
+  resumeAtMs: number | null;
+  previewId: string | null;
+  /** CASCADE only: = stormId, UNIQUE, so one cascade per storm. */
+  cascadeGuard: string | null;
+}
+
+export type ItemStep = 'PENDING' | 'LINKED' | 'REPLIED' | 'TRANSITIONED' | 'DONE' | 'SKIPPED' | 'FAILED' | 'HELD_UNKNOWN' | 'CANCELLED';
+export const TERMINAL_ITEM: readonly ItemStep[] = ['DONE', 'SKIPPED', 'FAILED', 'CANCELLED'];
+export type WriteOp = 'LINK' | 'COMMENT' | 'TRANSITION';
+
+export interface Item {
+  jobId: string;
+  issueKey: string;
+  orgIds: string[];
+  step: ItemStep;
+  /** Status id this job set, and the issue's `updated` at that write (the cascade's reopen checkpoint). */
+  postStatus: string | null;
+  postUpdatedMs: number | null;
+  skipReason: string | null;
+  attempts: number;
+  lastError: string | null;
+  commentId: string | null;
+  /** Ambiguous write (timeout/5xx): which write, and when. No second attempt before the 180 s outbound limit. */
+  unknownOp: WriteOp | null;
+  unknownAtMs: number | null;
+  updatedMs: number;
+}
+
+export interface SnapRow {
+  key: string;
+  service: string;
+  createdMs: number;
+  score: number;
+  /** null = passed the gate and folded at the preview threshold. */
+  code: RefusalCode | null;
+  codeOnly: boolean;
+  orgIds: string[];
+  matched: string[];
+  summary: string;
+}
+
+export interface PreviewSnapshot {
+  previewId: string;
+  stormId: string;
+  createdMs: number;
+  /** Σ: the storm's service plus the request types the lead ticked. */
+  serviceSet: string[];
+  centroidVersion: string;
+  t0Ms: number;
+  rows: SnapRow[];
+}
+
+export interface RefusalRow {
+  stormId: string;
+  issueKey: string;
+  code: RefusalCode;
+  detail: string;
+  score: number | null;
+}
+
+export interface AuditEvent {
+  atMs: number;
+  actor: string;
+  action: string;
+  stormId: string | null;
+  detail: string;
+}
+
+export interface Store {
+  getConfig(projectId: string): Promise<ProjectConfig | null>;
+  upsertConfig(c: ProjectConfig): Promise<void>;
+  /** Claims the reconcile slot (`reconcile_inflight_until` < now). True = this caller pushes the event. */
+  claimReconcile(projectId: string, nowMs: number, holdMs: number): Promise<boolean>;
+
+  /** INSERT IGNORE on issue id. True only for the first sighting. */
+  recordArrival(a: ArrivalRow, nowMs: number): Promise<boolean>;
+  /** Sorted created_ms of one service's arrivals in [fromMs, toMs]. Exact (from the ledger, not buckets). */
+  arrivals(projectId: string, serviceKey: string, fromMs: number, toMs: number): Promise<number[]>;
+  /** Arrival count per service in (fromMs, toMs]. */
+  velocities(projectId: string, fromMs: number, toMs: number): Promise<Record<string, number>>;
+  ledger(projectId: string, fromMs: number): Promise<ArrivalRow[]>;
+  /** Derived data repair (crash state 1): rebuild minute buckets from the ledger. */
+  rebuildBuckets(projectId: string, fromMs: number): Promise<number>;
+
+  insertStorm(s: Storm): Promise<boolean>;
+  getStorm(stormId: string): Promise<Storm | null>;
+  activeStorm(projectId: string, serviceKey: string): Promise<Storm | null>;
+  listStorms(projectId: string, limit: number): Promise<Storm[]>;
+  stormByParent(parentKey: string): Promise<Storm | null>;
+  updateStorm(stormId: string, patch: Partial<Storm>): Promise<void>;
+  /** Storm writer lease: one worker per storm. */
+  acquireLease(stormId: string, jobId: string, owner: string, nowMs: number, ttlMs: number): Promise<boolean>;
+  renewLease(stormId: string, owner: string, nowMs: number, ttlMs: number): Promise<boolean>;
+  releaseLease(stormId: string, owner: string): Promise<void>;
+
+  savePreview(p: PreviewSnapshot): Promise<void>;
+  getPreview(previewId: string): Promise<PreviewSnapshot | null>;
+  latestPreview(stormId: string): Promise<PreviewSnapshot | null>;
+
+  /** False on a duplicate (storm, kind, fingerprint) or a second cascade for the storm. */
+  insertJob(j: Job): Promise<boolean>;
+  getJob(jobId: string): Promise<Job | null>;
+  jobsForStorm(stormId: string): Promise<Job[]>;
+  /** Conditional update; true if a row matched (status in `whereStatus` when given). */
+  updateJob(jobId: string, patch: Partial<Job>, whereStatus?: readonly JobStatus[]): Promise<boolean>;
+  /** Jobs the janitor may need to revive: APPROVED, RUNNING, PAUSED. */
+  liveJobs(): Promise<Job[]>;
+
+  insertItems(items: Item[]): Promise<void>;
+  items(jobId: string): Promise<Item[]>;
+  /** The next item not in a terminal step, by key (no cursor, so a crash can never skip a PENDING item). */
+  nextItem(jobId: string, excludeKeys?: readonly string[]): Promise<Item | null>;
+  updateItem(jobId: string, issueKey: string, patch: Partial<Item>): Promise<void>;
+
+  /** A request belongs to one fold job only. Returns the keys this job won. */
+  claim(jobId: string, keys: readonly string[]): Promise<string[]>;
+  unclaim(jobId: string, keys: readonly string[]): Promise<void>;
+  claimedBy(keys: readonly string[]): Promise<Record<string, string>>;
+
+  saveVariants(jobId: string, variants: Record<string, string>): Promise<void>;
+  variants(jobId: string): Promise<Record<string, string>>;
+
+  saveRefusals(rows: RefusalRow[]): Promise<void>;
+  refusal(issueKey: string): Promise<RefusalRow | null>;
+  refusals(stormId: string): Promise<RefusalRow[]>;
+
+  audit(e: AuditEvent): Promise<void>;
+  auditFor(stormId: string): Promise<AuditEvent[]>;
+}
