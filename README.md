@@ -16,7 +16,7 @@ npm ci
 npm test              # unit tests + the decoy-storm suite
 npm run sim           # offline decoy storm: gate + scorer on both fixture seeds, confusion matrices
 npm run manifest:check
-npm run ui:build      # Custom UI for the queue page
+npm run ui:build      # Custom UI for the queue page (run before forge deploy: deploy does not build it)
 ```
 
 License: MIT.
