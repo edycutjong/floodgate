@@ -134,7 +134,10 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
     if (!(await store.updateJob(jobId, { status: 'APPROVED', approvedBy: input.accountId, approvedMs: now() }, ['PROPOSED'])))
       throw new ApproveError('This proposal was already decided');
   } catch (e) {
-    await store.unclaim(jobId, won);
+    // Two approvers of one proposal share its jobId (and its claims): the one that lost the APPROVED transition must
+    // not release the winner's claims. Unclaim only while the job never got past PROPOSED.
+    const j = await store.getJob(jobId);
+    if (!j || j.status === 'PROPOSED') await store.unclaim(jobId, won);
     throw e;
   }
   for (const j of jobs)

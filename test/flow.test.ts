@@ -185,6 +185,24 @@ describe('preview and Approve', () => {
     expect((await approveFold(h.deps, input)).total).toBe(fold.length);
   });
 
+  it('two approvers of one proposal: the loser never releases the winner\'s claims', async () => {
+    const { h, storm, p } = await stormWithDecoys();
+    const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
+    const proposal = { jobId: 'prop-1', stormId: storm.stormId, kind: 'FOLD' as const, fingerprint: 'rovo', status: 'PROPOSED' as const, proposedBy: 'rovo' as const, approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null };
+    await h.store.insertJob(proposal);
+    const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, proposalJobId: 'prop-1' };
+    // lead-2 passed the gate; lead-1 completes a whole approve before lead-2 claims (both share the proposal's jobId).
+    const claim = h.store.claim.bind(h.store);
+    h.store.claim = async (jobId, keys) => {
+      h.store.claim = claim;
+      await approveFold(h.deps, { ...input, accountId: 'lead-1' });
+      return claim(jobId, keys);
+    };
+    await expect(approveFold(h.deps, { ...input, accountId: 'lead-2' })).rejects.toThrow(/already decided/);
+    expect(Object.values(await h.store.claimedBy(fold))).toEqual(fold.map(() => 'prop-1'));
+    expect((await h.store.getJob('prop-1'))!.approvedBy).toBe('lead-1');
+  });
+
   it('D4 window upper bound: after a storm subsides, a similar later request never enters its universe', async () => {
     const { h, storm } = await stormWithDecoys();
     const subsided = T0 + 30 * 60_000;
@@ -280,6 +298,8 @@ describe('cascade close (D6 with D1)', () => {
     await expect(resolveIncident(h, stormId, 'Fixed. Sorry about SUP-805.', 'lead-1')).rejects.toThrow(/fix note/);
     await expect(resolveIncident(h, stormId, 'Fixed for Acme Freight.', 'lead-1')).rejects.toThrow(/fix note/);
     const { jobId } = await resolveIncident(h, stormId, 'The sign-in fix is live. Please try again.', 'lead-1');
+    const foldJob = (await h.store.jobsForStorm(stormId)).find((j) => j.kind === 'FOLD')!;
+    expect((await h.store.getJob(jobId))!.previewId).toBe(foldJob.previewId); // boundary judged on the approved fold's preview
     await expect(approveFold(h.deps, { previewId: (await h.store.latestPreview(stormId))!.previewId, sFold: 0.22, keySetHash: 'x', replyCanonical: REPLY, accountId: 'lead-1' })).rejects.toThrow(/close is approved/);
     await h.drain();
     expect(h.jira.issues.get(parent)!.snap.statusCategory).toBe('done');
