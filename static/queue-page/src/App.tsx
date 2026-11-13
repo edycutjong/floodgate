@@ -631,7 +631,7 @@ function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title
       <ol className="log-lines">
         {lines.map((i) => (
           <li key={i.key}>
-            <code>{hhmmss(i.atMs)}</code> <code>{i.key}</code> {i.step.toLowerCase().replace('_', ' ')}
+            <code>{hhmmss(i.atMs)}</code> <code>{i.key}</code> {i.step === 'HELD_UNKNOWN' ? 'confirming' : i.step.toLowerCase().replace('_', ' ')}
             {i.skipReason ? ` — ${i.skipReason}` : ''}
             {i.error ? ` — ${i.error}` : ''}
           </li>

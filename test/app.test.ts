@@ -202,6 +202,24 @@ describe('janitor and settings', () => {
     expect(await h.store.claimedBy(['SUP-1', 'SUP-2', 'SUP-3'])).toEqual({ 'SUP-3': 'j-inflight' });
   });
 
+  it('a cleanup interrupted between freeing claims and retiring the row is finished by the next run (claims never stranded)', async () => {
+    const h = await harness();
+    const { deps } = world(h);
+    await h.store.insertStorm(storm({ stormId: 'st-1' }));
+    await h.store.insertJob(job({ jobId: 'j-killed', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: h.clock.now - 11 * 60_000, fingerprint: 'k' }));
+    await h.store.claim('j-killed', ['SUP-1']);
+    const real = h.store.updateJob.bind(h.store);
+    h.store.updateJob = async () => {
+      throw new Error('SQL connection lost');
+    };
+    await expect(app.janitor(deps)).rejects.toThrow(/connection lost/);
+    h.store.updateJob = real;
+    expect(await h.store.claimedBy(['SUP-1'])).toEqual({});
+    expect((await h.store.getJob('j-killed'))!.status).toBe('PROPOSED'); // still found by the next scan
+    await app.janitor(deps);
+    expect((await h.store.getJob('j-killed'))!.status).toBe('SUPERSEDED');
+  });
+
   it('settings: thresholds below the validated floor, k < 2 and N_min < 5 are rejected; minutes per request is editable (D7)', async () => {
     const h = await harness();
     const cfg = h.cfg;

@@ -393,11 +393,14 @@ export async function janitor(deps: AppDeps): Promise<string[]> {
   const now = deps.now();
   const revived: string[] = [];
   // An approval killed mid-way (resolver timeout) never reached its own cleanup: retire its row, free its claims.
-  for (const j of await deps.store.staleApprovals(now - STALE_APPROVAL_MS))
-    if (await deps.store.updateJob(j.jobId, { status: 'SUPERSEDED', fingerprint: `void|${j.jobId}` }, ['PROPOSED'])) {
-      await deps.store.unclaimJob(j.jobId);
+  // Claims first, then the status: the scan selects PROPOSED rows only, so a crash between the two must leave the row
+  // PROPOSED (found again next time; unclaimJob is idempotent), never SUPERSEDED with its claims still held. Ten minutes
+  // stale, the approval cannot still be running (a resolver lives 25 s).
+  for (const j of await deps.store.staleApprovals(now - STALE_APPROVAL_MS)) {
+    await deps.store.unclaimJob(j.jobId);
+    if (await deps.store.updateJob(j.jobId, { status: 'SUPERSEDED', fingerprint: `void|${j.jobId}` }, ['PROPOSED']))
       await deps.store.audit({ atMs: now, actor: 'floodgate', action: 'APPROVAL_ABANDONED', stormId: j.stormId, detail: 'an approval that never finished was cleared; its requests can be folded again' });
-    }
+  }
   for (const j of await deps.store.liveJobs()) {
     // A lead's pause waits for the lead. An automatic pause (429 backoff) is revived once its resume time has passed,
     // in case its one delayed event was lost.

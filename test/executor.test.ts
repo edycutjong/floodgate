@@ -435,4 +435,31 @@ describe('executor: one cascade waits for every fold', () => {
     expect(await h.store.claimedBy(keys.slice(1))).toEqual({});
     expect((await h.store.claimedBy([keys[0]!]))[keys[0]!]).toBe(jobId);
   });
+
+  it('a worker killed right after a link, then a Cancel: the linked request is recovered (reply posted), not hidden as CANCELLED', async () => {
+    const h = await harness();
+    const { jobId, keys } = await approvedFold(h, 3);
+    const real = h.jira.createLink.bind(h.jira);
+    let once = true;
+    h.jira.createLink = async (type, parent, child) => {
+      const r = await real(type, parent, child);
+      if (once) {
+        once = false;
+        throw new Error('worker killed'); // the link committed; the row never reached LINKED
+      }
+      return r;
+    };
+    await expect(h.run(jobId)).rejects.toThrow(/killed/);
+    await cancelRemaining(h.deps, jobId, 'lead-1', h.clock.now);
+    let items = await h.store.items(jobId);
+    expect(items.find((i) => i.issueKey === keys[0])!.step).toBe('HELD_UNKNOWN'); // Cancel left the in-flight row alone
+    h.clock.now += 700_000; // the dead worker's lease expires
+    await h.run(jobId);
+    await h.drain();
+    items = await h.store.items(jobId);
+    expect(items.find((i) => i.issueKey === keys[0])!.step).toBe('DONE');
+    expect(h.jira.publicReplies(keys[0]!)).toHaveLength(1);
+    for (const k of keys.slice(1)) expect(items.find((i) => i.issueKey === k)!.step).toBe('CANCELLED');
+  });
 });
+

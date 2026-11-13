@@ -103,19 +103,24 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   // before claiming anything, so a second approver of the same proposal loses here having written nothing. Every
   // approval then runs as its OWN job with its own claims, so no approver can release, or add items to, another's.
   const accepted = proposal ? proposal.jobId : null;
-  if (accepted && !(await store.updateJob(accepted, { status: 'ACCEPTED' }, ['PROPOSED'])))
-    throw new ApproveError('This proposal was already decided or replaced: review the storm again');
-  // The job row is written BEFORE any claim, stamped with heartbeatMs = now: an approval killed mid-way (a timeout
-  // never reaches the catch below) leaves a PROPOSED row the janitor finds and clears, releasing its claims.
+  // The job row is written BEFORE the proposal decision and before any claim, stamped with heartbeatMs = now: an
+  // approval killed mid-way (a timeout never reaches the catch below) leaves a PROPOSED row the janitor finds and
+  // clears, releasing its claims; a failed insert has decided nothing.
   const jobId = randomUUID();
   const j: Job = {
     jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fingerprint([jobId], reply), status: 'PROPOSED', proposedBy: 'ui', approvedBy: null,
     approvedMs: null, replyCanonical: reply, heartbeatMs: now(), pausedBy: null, startedMs: null, finishedMs: null, nTotal: gatePassed.length, nDone: 0,
     nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
   };
-  if (!(await store.insertJob(j))) {
-    if (accepted) await store.updateJob(accepted, { status: 'PROPOSED' }, ['ACCEPTED']);
-    throw new ApproveError('Could not record the fold job: approve again');
+  if (!(await store.insertJob(j))) throw new ApproveError('Could not record the fold job: approve again');
+  if (accepted) {
+    let decided = false;
+    try {
+      decided = await store.updateJob(accepted, { status: 'ACCEPTED' }, ['PROPOSED']);
+    } finally {
+      if (!decided) await store.updateJob(jobId, { status: 'SUPERSEDED', fingerprint: `void|${jobId}` }, ['PROPOSED']);
+    }
+    if (!decided) throw new ApproveError('This proposal was already decided or replaced: review the storm again');
   }
   let won: string[];
   try {
@@ -148,6 +153,14 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
       if (accepted) await store.updateJob(accepted, { status: !j || j.status === 'PROPOSED' ? 'PROPOSED' : 'SUPERSEDED' }, ['ACCEPTED']);
     }
     throw e;
+  }
+  // Write, then read: a close approved while this approval waited on Jira has already passed the executor's "a cascade
+  // waits for every live fold" check, so this fold would link requests nobody closes. Back out; the lead sees why.
+  // (If the close is approved after this read, its executor sees this fold APPROVED and waits for it.)
+  if ((await store.jobsForStorm(storm.stormId)).some((j) => j.kind === 'CASCADE' && j.approvedBy && j.status !== 'DISMISSED')) {
+    if (await store.updateJob(jobId, { status: 'SUPERSEDED', fingerprint: `void|${jobId}` }, ['APPROVED'])) await store.unclaim(jobId, gatePassed);
+    if (accepted) await store.updateJob(accepted, { status: 'SUPERSEDED' }, ['ACCEPTED']);
+    throw new ApproveError('A close was approved for this storm meanwhile: requests that arrived after the fix are not folded');
   }
   for (const j of jobs)
     if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.jobId !== jobId && (await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED'])))

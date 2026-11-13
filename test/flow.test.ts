@@ -194,6 +194,21 @@ describe('preview and Approve', () => {
     expect((await h.store.getJob(again.jobId))!.status).toBe('DONE');
   });
 
+  it('a failed job insert decides nothing: the proposal stays open for the next Approve', async () => {
+    const { h, storm, p } = await stormWithDecoys();
+    const proposal = { jobId: 'prop-2', stormId: storm.stormId, kind: 'FOLD' as const, fingerprint: 'rovo-2', status: 'PROPOSED' as const, proposedBy: 'rovo' as const, approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null };
+    await h.store.insertJob(proposal);
+    const real = h.store.insertJob.bind(h.store);
+    h.store.insertJob = async () => {
+      throw new Error('SQL error');
+    };
+    const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, proposalJobId: 'prop-2', accountId: 'lead-1' };
+    await expect(approveFold(h.deps, input)).rejects.toThrow(/SQL error/);
+    expect((await h.store.getJob('prop-2'))!.status).toBe('PROPOSED');
+    h.store.insertJob = real;
+    expect((await approveFold(h.deps, input)).fromProposal).toBe('prop-2');
+  });
+
   it('two approvers of one proposal: one wins before any claim, the loser writes nothing and holds nothing', async () => {
     const { h, storm, p } = await stormWithDecoys();
     const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
@@ -374,6 +389,54 @@ describe('cascade close (D6 with D1)', () => {
     expect((await getHistory(h.store, '10000'))[0]).toMatchObject({ stormId, phase: 'CLOSED', folded: 13 });
   });
 
+  it('a fold approved while a close completes backs out: no late request is linked and left open', async () => {
+    const { h, stormId } = await folded();
+    const late = 'SUP-850';
+    h.clock.now += 60_000;
+    h.jira.addRequest({ key: late, summary: 'SSO sign-in fails AUTH-502', description: 'SSO error AUTH-502 on login.', createdMs: h.clock.now, orgs: [{ id: 'acme', name: 'Acme Freight' }] });
+    await arrive(h, late, 'login', h.clock.now, { org: 'acme' });
+    const p2 = await computePreview(h, (await h.store.getStorm(stormId))!, h.cfg);
+    expect(p2.rows.find((r) => r.key === late)!.code).toBeNull();
+    const orig = h.jira.getIssues.bind(h.jira);
+    let once = false;
+    h.jira.getIssues = async (keys: string[]) => {
+      if (!once) {
+        once = true; // the close is approved and runs to the end while this Approve waits on Jira
+        await resolveIncident(h, stormId, 'The sign-in fix is live. Please try again.', 'lead-2');
+        await h.drain();
+      }
+      return orig(keys);
+    };
+    await expect(approveFold(h.deps, { previewId: p2.previewId, sFold: p2.sFold, keySetHash: p2.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' })).rejects.toThrow(/close was approved/);
+    await h.drain();
+    expect(h.jira.writes.filter((w) => w.key === late)).toEqual([]);
+    expect(await h.store.claimedBy([late])).toEqual({});
+  });
+
+  it('a fold row that failed after its link: a person\'s status change from before the fold is history, not a reopen', async () => {
+    const h = await harness();
+    for (let i = 0; i < 13; i++) {
+      const key = `SUP-${860 + i}`;
+      h.jira.addRequest({ key, summary: 'SSO sign-in fails AUTH-502', description: 'SSO error AUTH-502 on login.', createdMs: T0 + i * 20_000, orgs: [{ id: 'acme', name: 'Acme Freight' }] });
+      await arrive(h, key, 'login', T0 + i * 20_000, { org: 'acme' });
+    }
+    const first = 'SUP-860';
+    h.jira.applyStatus(first, '3'); // an agent touched it before the storm was folded
+    h.jira.applyStatus(first, '1');
+    h.clock.now += 60_000;
+    const storm = (await h.store.activeStorm('10000', 'login'))!;
+    const p = await computePreview(h, storm, h.cfg);
+    h.jira.inject('postPublicComment', 'fatal', { key: first }); // linked, then the reply fails: FAILED, no post time
+    const { jobId } = await approveFold(h.deps, { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' });
+    await h.drain();
+    expect((await h.store.items(jobId)).find((i) => i.issueKey === first)!.step).toBe('FAILED');
+    h.clock.now += 60_000;
+    const { jobId: close } = await resolveIncident(h, storm.stormId, 'The sign-in fix is live. Please try again.', 'lead-1');
+    await h.drain();
+    const item = (await h.store.items(close)).find((i) => i.issueKey === first)!;
+    expect([item.step, item.skipReason]).toEqual(['DONE', null]);
+  });
+
   it('a project automation moving a folded request is not a reopen: the customer still gets the fix note', async () => {
     const { h, stormId, keys } = await folded();
     const k = keys[0]!;
@@ -397,6 +460,24 @@ describe('cascade close (D6 with D1)', () => {
 });
 
 describe.each(['A', 'B'] as const)('decoy storm through every layer, seed %s (demo profile c=10)', (set) => {
+  it('a second preview after the first fold still scores against the incident: no decoy enters a later fold set', async () => {
+    const h = await harness({ demoCompression: 10 });
+    const { truth, opened } = await loadFixture(h, set, 10);
+    for (const stormId of opened) {
+      const s = (await h.store.getStorm(stormId))!;
+      if (s.phase !== 'OPEN') continue;
+      const p = await computePreview(h, s, h.cfg);
+      if (!p.rows.some((r) => r.code === null)) continue;
+      await approveFold(h.deps, { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, accountId: 'lead-1' });
+      await h.drain();
+    }
+    for (const stormId of opened) {
+      const p2 = await computePreview(h, (await h.store.getStorm(stormId))!, h.cfg);
+      const again = p2.rows.filter((r) => r.code === null).map((r) => r.key);
+      expect(again.filter((k) => truth.get(k) !== 'storm')).toEqual([]);
+    }
+  });
+
   it('0 false folds: no decoy receives any write; recall ≥ 90 % of the 170 members; the close reaches only folded requests', async () => {
     const h = await harness({ demoCompression: 10 });
     const { truth, opened } = await loadFixture(h, set, 10);

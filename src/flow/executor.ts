@@ -349,7 +349,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     for (const f of folds)
       for (const i of await store.items(f.jobId))
         if (i.step === 'DONE' || i.step === 'FAILED')
-          rows.push({ ...i, jobId, step: 'PENDING', skipReason: null, attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, postStatus: i.step === 'DONE' ? i.postStatus : null, updatedMs: now() });
+          // A row that failed before recording its post time gets the fold's approval as its "since": a person's
+          // status change or note from BEFORE the fold is history, not a reopen (epoch 0 would count it).
+          rows.push({ ...i, jobId, step: 'PENDING', skipReason: null, attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, postStatus: i.step === 'DONE' ? i.postStatus : null, postUpdatedMs: i.postUpdatedMs ?? f.approvedMs, updatedMs: now() });
     if ((await store.items(jobId)).length < rows.length) {
       await store.insertItems(rows);
       await store.updateJob(jobId, { nTotal: (await store.items(jobId)).length });
@@ -434,6 +436,15 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
         if (snap.links.some((l) => l.typeName === cfg.linkTypeName && l.otherKey !== parentKey)) return skip(it, 'LINKED_ELSEWHERE');
         if (snapshot && (snap.serviceKey === null || !snapshot.serviceSet.includes(snap.serviceKey))) return skip(it, 'SERVICE_CHANGED');
         if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'OPTED_OUT');
+        // Take the item away from Cancel (which flips PENDING rows only) BEFORE the link: Cancel won first → nothing is
+        // written; this write won → a crash after the link is recovered on redelivery (HELD_UNKNOWN 'LINK' reads as
+        // PENDING above and adopts the existing link) instead of a CANCELLED row hiding a linked request. Already
+        // settled (unknownAtMs in the past): a redelivery does not wait on it.
+        if (it.step === 'PENDING') {
+          const intent = { step: 'HELD_UNKNOWN' as const, unknownOp: 'LINK' as const, unknownAtMs: now() - UNKNOWN_SETTLE_MS, updatedMs: now() };
+          if (!(await store.updateItemIf(jobId, it.issueKey, intent, ['PENDING']))) return 'ok';
+          it = { ...it, ...intent };
+        }
         const w = await attempt(it, 'LINK', () => jira.createLink(cfg.linkTypeName, parentKey, it.issueKey));
         if (w === 'held' || w === 'ok') return w;
         // Verify before any customer-visible write: the request must now read as "is caused by" the parent.
