@@ -27,7 +27,7 @@ export interface HttpResult {
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export interface Transport {
-  request(method: Method, path: PathT, body?: unknown): Promise<HttpResult>;
+  request(method: Method, path: PathT, body?: unknown, headers?: Record<string, string>): Promise<HttpResult>;
 }
 
 export type Outcome = 'OK' | 'RETRY' | 'UNKNOWN' | 'FATAL';
@@ -95,10 +95,10 @@ export interface RawHistory {
 export class JiraClient {
   constructor(private readonly t: Transport) {}
 
-  private async call<T>(method: Method, path: PathT, body?: unknown): Promise<T> {
+  private async call<T>(method: Method, path: PathT, body?: unknown, headers?: Record<string, string>): Promise<T> {
     let res: HttpResult;
     try {
-      res = await this.t.request(method, path, body);
+      res = await this.t.request(method, path, body, headers);
     } catch (e) {
       throw new JiraError(method === 'GET' ? 'RETRY' : 'UNKNOWN', 0, renderPath(path), null, String(e));
     }
@@ -291,6 +291,99 @@ export class JiraClient {
       p`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${permissions.join(',')}`,
     );
     return Object.fromEntries(permissions.map((k) => [k, r.permissions[k]?.havePermission === true]));
+  }
+
+  // ------------------------------------------------------------ seeder (JSM service desk administration)
+  async serviceDeskIdForProject(projectId: string): Promise<string | null> {
+    for (let start = 0; ; ) {
+      const r = await this.call<{ values: { id: string; projectId: string }[]; isLastPage?: boolean; size?: number }>(
+        'GET',
+        p`/rest/servicedeskapi/servicedesk?start=${start}&limit=50`,
+      );
+      const hit = (r.values ?? []).find((sd) => String(sd.projectId) === String(projectId));
+      if (hit) return String(hit.id);
+      if (r.isLastPage !== false || !r.values?.length) return null;
+      start += r.values.length;
+    }
+  }
+  async requestTypes(serviceDeskId: string): Promise<{ id: string; name: string }[]> {
+    const out: { id: string; name: string }[] = [];
+    for (let start = 0; ; ) {
+      const r = await this.call<{ values: { id: string; name: string }[]; isLastPage?: boolean }>('GET', p`/rest/servicedeskapi/servicedesk/${serviceDeskId}/requesttype?start=${start}&limit=50`);
+      out.push(...(r.values ?? []).map((t) => ({ id: String(t.id), name: t.name })));
+      if (r.isLastPage !== false || !r.values?.length) return out;
+      start += r.values.length;
+    }
+  }
+  async requestTypeFields(serviceDeskId: string, requestTypeId: string) {
+    const r = await this.call<{ requestTypeFields: { fieldId: string; required: boolean; validValues?: { value: string }[]; jiraSchema?: { type?: string } }[] }>(
+      'GET',
+      p`/rest/servicedeskapi/servicedesk/${serviceDeskId}/requesttype/${requestTypeId}/field`,
+    );
+    return (r.requestTypeFields ?? []).map((f) => ({
+      fieldId: f.fieldId,
+      required: f.required === true,
+      validValues: (f.validValues ?? []).map((v) => String(v.value)),
+      schemaType: f.jiraSchema?.type ?? '',
+    }));
+  }
+  async listOrganizations(): Promise<{ id: string; name: string }[]> {
+    const out: { id: string; name: string }[] = [];
+    for (let start = 0; ; ) {
+      const r = await this.call<{ values: { id: string; name: string }[]; isLastPage?: boolean }>('GET', p`/rest/servicedeskapi/organization?start=${start}&limit=50`);
+      out.push(...(r.values ?? []).map((o) => ({ id: String(o.id), name: o.name })));
+      if (r.isLastPage !== false || !r.values?.length) return out;
+      start += r.values.length;
+    }
+  }
+  async createOrganization(name: string): Promise<string> {
+    return String((await this.call<{ id: string }>('POST', p`/rest/servicedeskapi/organization`, { name })).id);
+  }
+  async addOrganizationToServiceDesk(serviceDeskId: string, organizationId: string): Promise<void> {
+    await this.call('POST', p`/rest/servicedeskapi/servicedesk/${serviceDeskId}/organization`, { organizationId: Number(organizationId) });
+  }
+  async deleteOrganization(organizationId: string): Promise<void> {
+    await this.call('DELETE', p`/rest/servicedeskapi/organization/${organizationId}`);
+  }
+  /** Create a JSM customer; an existing account with that email is looked up instead (409/400 "already exists"). */
+  async createCustomer(email: string, displayName: string): Promise<string> {
+    try {
+      const r = await this.call<{ accountId: string }>('POST', p`/rest/servicedeskapi/customer`, { email, displayName }, { 'X-ExperimentalApi': 'opt-in' });
+      return r.accountId;
+    } catch (e) {
+      if (!(e instanceof JiraError) || e.outcome !== 'FATAL') throw e;
+      const found = await this.call<{ accountId: string }[]>('GET', p`/rest/api/3/user/search?query=${email}`);
+      if (found[0]?.accountId) return found[0].accountId;
+      throw e;
+    }
+  }
+  async addUsersToOrganization(organizationId: string, accountIds: readonly string[]): Promise<void> {
+    await this.call('POST', p`/rest/servicedeskapi/organization/${organizationId}/user`, { accountIds });
+  }
+  async addCustomersToServiceDesk(serviceDeskId: string, accountIds: readonly string[]): Promise<void> {
+    await this.call('POST', p`/rest/servicedeskapi/servicedesk/${serviceDeskId}/customer`, { accountIds });
+  }
+  async raiseRequest(input: { serviceDeskId: string; requestTypeId: string; values: Record<string, unknown>; onBehalfOf: string }): Promise<string> {
+    const r = await this.call<{ issueKey: string }>('POST', p`/rest/servicedeskapi/request`, {
+      serviceDeskId: input.serviceDeskId,
+      requestTypeId: input.requestTypeId,
+      requestFieldValues: input.values,
+      raiseOnBehalfOf: input.onBehalfOf,
+    });
+    return r.issueKey;
+  }
+  async addLabels(issueKey: string, labels: readonly string[]): Promise<void> {
+    await this.call('PUT', p`/rest/api/3/issue/${issueKey}`, { update: { labels: labels.map((l) => ({ add: l })) } });
+  }
+  async deleteIssue(issueKey: string): Promise<void> {
+    try {
+      await this.call('DELETE', p`/rest/api/3/issue/${issueKey}?deleteSubtasks=true`);
+    } catch (e) {
+      if (!(e instanceof JiraError) || e.status !== 404) throw e;
+    }
+  }
+  async createLinkType(name: string, inward: string, outward: string): Promise<void> {
+    await this.call('POST', p`/rest/api/3/issueLinkType`, { name, inward, outward });
   }
 }
 
