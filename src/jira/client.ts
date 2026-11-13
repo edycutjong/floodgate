@@ -80,6 +80,8 @@ export interface Transition {
   toStatusId: string;
   toStatusCategory: string;
   requiredFields: string[];
+  /** When the transition screen requires Resolution: the value to send (Done / Fixed / Resolved first, else the first offered). */
+  resolutionId?: string;
 }
 
 export interface RawUser {
@@ -211,19 +213,23 @@ export class JiraClient {
   }
 
   async getTransitions(issueKey: string): Promise<Transition[]> {
-    const r = await this.call<{ transitions: { id: string; name: string; to: { id?: string; statusCategory: { key: string } }; fields?: Record<string, { required: boolean }> }[] }>(
-      'GET',
-      p`/rest/api/3/issue/${issueKey}/transitions?expand=transitions.fields`,
-    );
-    return r.transitions.map((t) => ({
-      id: t.id,
-      name: t.name,
-      toStatusId: String(t.to.id ?? ''),
-      toStatusCategory: t.to.statusCategory.key,
-      requiredFields: Object.entries(t.fields ?? {})
-        .filter(([, f]) => f.required)
-        .map(([k]) => k),
-    }));
+    const r = await this.call<{
+      transitions: { id: string; name: string; to: { id?: string; statusCategory: { key: string } }; fields?: Record<string, { required: boolean; allowedValues?: { id: string | number; name?: string }[] }> }[];
+    }>('GET', p`/rest/api/3/issue/${issueKey}/transitions?expand=transitions.fields`);
+    return r.transitions.map((t) => {
+      const res = t.fields?.resolution?.allowedValues ?? [];
+      const pick = res.find((v) => /^(done|fixed|resolved)$/i.test(v.name ?? '')) ?? res[0];
+      return {
+        id: t.id,
+        name: t.name,
+        toStatusId: String(t.to.id ?? ''),
+        toStatusCategory: t.to.statusCategory.key,
+        requiredFields: Object.entries(t.fields ?? {})
+          .filter(([, f]) => f.required)
+          .map(([k]) => k),
+        ...(pick ? { resolutionId: String(pick.id) } : {}),
+      };
+    });
   }
 
   async transition(issueKey: string, transitionId: string, fields?: Record<string, unknown>): Promise<void> {

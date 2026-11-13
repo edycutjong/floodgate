@@ -134,7 +134,9 @@ export async function dismissStorm(store: Store, stormId: string, accountId: str
   const jobs = await store.jobsForStorm(stormId);
   if (jobs.some((j) => j.approvedBy)) throw new CascadeError('Requests were already folded in this storm: close it instead');
   await store.updateStorm(stormId, { phase: 'DISMISSED', activeKey: null, subsidedMs: nowMs });
-  for (const j of jobs) if (j.status === 'PROPOSED') await store.updateJob(j.jobId, { status: 'DISMISSED' }, ['PROPOSED']);
+  // An approval still in flight holds claims from its first step: free them, or its requests read "already in
+  // another fold" in every later storm.
+  for (const j of jobs) if (j.status === 'PROPOSED' && (await store.updateJob(j.jobId, { status: 'DISMISSED' }, ['PROPOSED']))) await store.unclaimJob(j.jobId);
   await store.audit({ atMs: nowMs, actor: accountId, action: 'DISMISS_STORM', stormId, detail: 'false alarm' });
 }
 

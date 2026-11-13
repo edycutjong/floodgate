@@ -291,9 +291,11 @@ describe('preview and Approve', () => {
     expect(h.jira.writes.filter((w) => w.op === 'createIssue')).toHaveLength(1);
   });
 
-  it('enforces the universe cap: only the newest 500 are scored, the oldest (pre-storm) go first; the fold set holds', async () => {
+  it('enforces the universe cap: at most 500 are scored, the storm\'s own requests are kept first; the fold set holds', async () => {
     const { h, storm, p: full } = await stormWithDecoys();
-    for (let i = 0; i < 520; i++) h.jira.addRequest({ key: `SUP-${2000 + i}`, summary: 'Old question', description: 'Unrelated.', createdMs: T0 - 3_600_000 + i * 1000 });
+    for (let i = 0; i < 20; i++) h.jira.addRequest({ key: `SUP-${2000 + i}`, summary: 'Old question', description: 'Unrelated.', createdMs: T0 - 3_600_000 + i * 1000 });
+    // Busy other services DURING the storm, newer than its first members: they must not push the members out.
+    for (let i = 0; i < 520; i++) h.jira.addRequest({ key: `SUP-${3000 + i}`, summary: 'Invoice export', description: 'Unrelated.', serviceKey: 'invoices', createdMs: T0 + 400_000 + i * 1000 });
     const p = await computePreview(h, storm, h.cfg);
     expect(full.truncated).toBe(false);
     expect(p.truncated).toBe(true);

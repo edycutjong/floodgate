@@ -75,11 +75,13 @@ export async function computePreview(
   const all = (await jira.searchIssues(storm.projectId, since)).filter(
     (i) => (i.serviceKey !== null || !i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))) && !(i.serviceKey !== null && i.createdMs > until),
   );
-  // Enforced, not just reported: only the newest UNIVERSE_CAP are scored (the centroid is pairwise, inside a 25 s
-  // resolver). The oldest go first, which is pre-storm traffic the gate refuses BEFORE_STORM anyway; the page says
-  // "the oldest are not shown". Every request kept is gated and scored exactly as usual.
+  // Enforced, not just reported: at most UNIVERSE_CAP are scored (the centroid is pairwise, inside a 25 s resolver).
+  // Every request kept is gated and scored exactly as usual.
+  // Trimming keeps the storm first: requests of the storm's services since t0, then everything else newest first.
   const truncated = all.length > UNIVERSE_CAP;
-  const issues = truncated ? [...all].sort((a, b) => a.createdMs - b.createdMs || a.key.localeCompare(b.key)).slice(-UNIVERSE_CAP) : all;
+  const sig = new Set([storm.serviceKey, ...extraServices]);
+  const core = (i: IssueSnapshot) => (i.serviceKey !== null && sig.has(i.serviceKey) && i.createdMs >= storm.t0Ms ? 1 : 0);
+  const issues = truncated ? [...all].sort((a, b) => core(b) - core(a) || b.createdMs - a.createdMs || a.key.localeCompare(b.key)).slice(0, UNIVERSE_CAP) : all;
   const ledger = new Map((await store.ledger(storm.projectId, since)).map((a) => [a.issueKey, a]));
   const claims = await store.claimedBy(issues.map((i) => i.key));
   const parents = issues.filter((i) => i.labels.some((l) => l.startsWith(PARENT_LABEL_PREFIX))).map((i) => i.key);

@@ -162,9 +162,11 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
     if (accepted) await store.updateJob(accepted, { status: 'SUPERSEDED' }, ['ACCEPTED']);
     throw new ApproveError('A close was approved for this storm meanwhile: requests that arrived after the fix are not folded');
   }
+  // Older open Rovo proposals are stale now. Another lead's approval still in flight (proposedBy 'ui') is its own
+  // decision: it is never superseded here (its claims decide the overlap; the janitor clears it if it was killed).
   for (const j of jobs)
-    if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.jobId !== jobId && (await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED'])))
-      await store.unclaim(j.jobId, (await store.items(j.jobId)).map((i) => i.issueKey));
+    if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.proposedBy !== 'ui' && j.jobId !== jobId && (await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED'])))
+      await store.unclaimJob(j.jobId);
   await store.audit({ atMs: now(), actor: input.accountId, action: 'APPROVE_FOLD', stormId: storm.stormId, detail: `${won.length} requests, ${excluded.length} excluded, ${dropped.length} dropped by the gate${accepted ? `, from proposal ${accepted}` : ''}` });
   await deps.push({ jobId }, 0);
   return { jobId, total: won.length, dropped, fromProposal: accepted };
@@ -207,8 +209,11 @@ export async function retryFailed(deps: Pick<ApproveDeps, 'store' | 'push'>, job
   const { store } = deps;
   const job = await store.getJob(jobId);
   if (!job || !['PARTIAL', 'RUNNING', 'PAUSED', 'APPROVED'].includes(job.status)) return 0;
+  // After a close is approved, a fold reply would arrive after the fix note: the cascade already owns those requests.
+  if (job.kind === 'FOLD' && (await store.jobsForStorm(job.stormId)).some((j) => j.kind === 'CASCADE' && j.approvedBy && j.status !== 'DISMISSED')) return 0;
   const failed = (await store.items(jobId)).filter((i) => i.step === 'FAILED');
-  for (const i of failed) await store.updateItem(jobId, i.issueKey, { step: 'PENDING', lastError: null, updatedMs: nowMs });
+  // A real retry: the transient-read budget and any ambiguous-write state start over.
+  for (const i of failed) await store.updateItem(jobId, i.issueKey, { step: 'PENDING', lastError: null, attempts: 0, unknownOp: null, unknownAtMs: null, updatedMs: nowMs });
   if (job.status === 'PARTIAL') await store.updateJob(jobId, { status: 'APPROVED', finishedMs: null }, ['PARTIAL']);
   await store.audit({ atMs: nowMs, actor: accountId, action: 'RETRY_FAILED', stormId: job.stormId, detail: `${failed.length} items` });
   await deps.push({ jobId }, 0);

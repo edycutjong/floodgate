@@ -161,13 +161,21 @@ export class RestJiraPort implements JiraPort {
 
   /** Transitions with required screen fields are left out: the executor never fills a screen it was not mapped to. */
   async getTransitions(key: string): Promise<TransitionInfo[]> {
+    // A required Resolution is filled (JSM's "Resolve this issue" screen usually requires it; dropping that transition
+    // would leave only e.g. "Cancel request" in Done). Any other required field: left out.
     return (await this.c.getTransitions(key))
-      .filter((t) => t.requiredFields.length === 0)
-      .map((t) => ({ id: t.id, name: t.name, toStatusId: t.toStatusId, toStatusCategory: category(t.toStatusCategory) }));
+      .filter((t) => t.requiredFields.every((f) => f === 'resolution' && t.resolutionId !== undefined))
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        toStatusId: t.toStatusId,
+        toStatusCategory: category(t.toStatusCategory),
+        ...(t.requiredFields.includes('resolution') ? { fields: { resolution: { id: t.resolutionId } } } : {}),
+      }));
   }
 
-  transition(key: string, transitionId: string): Promise<void> {
-    return this.c.transition(key, transitionId);
+  transition(key: string, transitionId: string, fields?: Record<string, unknown>): Promise<void> {
+    return this.c.transition(key, transitionId, fields);
   }
 
   setProperty(key: string, name: string, value: unknown): Promise<void> {

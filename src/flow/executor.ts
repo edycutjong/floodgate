@@ -264,7 +264,8 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     // A fold row that ended with nothing written (cancelled, or skipped before its link) gives its request back:
     // otherwise it would read "already in another fold" forever. Released here, under the lease, after every write.
     if (j.kind === 'FOLD') await store.unclaim(jobId, (await store.items(jobId)).filter((i) => i.step === 'CANCELLED' || i.step === 'SKIPPED').map((i) => i.issueKey));
-    await store.updateJob(jobId, { status, finishedMs: now(), resumeAtMs: null });
+    // Storm first, job status last: a crash in between leaves the job live, so the janitor revives it and this
+    // (idempotent) finalize runs again. The other order would strand the storm OPEN/CLOSING behind a terminal job.
     const s = (await store.getStorm(j.stormId))!;
     if (j.kind === 'FOLD') {
       const patch: Partial<Storm> = {};
@@ -274,6 +275,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     } else {
       await store.updateStorm(s.stormId, { phase: 'CLOSED', activeKey: null });
     }
+    await store.updateJob(jobId, { status, finishedMs: now(), resumeAtMs: null });
     await store.audit({
       atMs: now(),
       actor: 'floodgate',
@@ -330,7 +332,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       if (!t) throw new Error(`The parent ${s.parentKey} has no transition into Done`);
       await guard();
       try {
-        await jira.transition(s.parentKey, t.id);
+        await jira.transition(s.parentKey, t.id, t.fields);
       } catch (e) {
         if (e instanceof JiraError && e.outcome === 'UNKNOWN') {
           await store.updateJob(jobId, { resumeAtMs: now() + UNKNOWN_SETTLE_MS });
@@ -352,10 +354,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
           // A row that failed before recording its post time gets the fold's approval as its "since": a person's
           // status change or note from BEFORE the fold is history, not a reopen (epoch 0 would count it).
           rows.push({ ...i, jobId, step: 'PENDING', skipReason: null, attempts: 0, lastError: null, commentId: null, unknownOp: null, unknownAtMs: null, postStatus: i.step === 'DONE' ? i.postStatus : null, postUpdatedMs: i.postUpdatedMs ?? f.approvedMs, updatedMs: now() });
-    if ((await store.items(jobId)).length < rows.length) {
-      await store.insertItems(rows);
-      await store.updateJob(jobId, { nTotal: (await store.items(jobId)).length });
-    }
+    if ((await store.items(jobId)).length < rows.length) await store.insertItems(rows);
+    // Outside the branch: a run killed after the last insert still gets its total repaired on the next invocation.
+    await store.updateJob(jobId, { nTotal: (await store.items(jobId)).length });
     await store.updateJob(jobId, { resumeAtMs: null });
     return null;
   }
@@ -430,12 +431,14 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     if (step === 'PENDING') {
       const toParent = snap.links.filter((l) => l.typeName === cfg.linkTypeName && l.otherKey === parentKey);
       if (toParent.length && !toParent.some((l) => l.direction === 'inward')) return fail(it, LINK_DIRECTION);
+      // The request must still be what the lead approved, also when a link to the parent already exists (our own
+      // link from a run that died, or someone else's): adopting a link never skips these checks. A skip after a link
+      // posts nothing to the customer; the cascade leaves such a request alone.
+      if (snap.statusCategory === 'done') return skip(it, 'CHANGED_STATUS');
+      if (snap.links.some((l) => l.typeName === cfg.linkTypeName && l.otherKey !== parentKey)) return skip(it, 'LINKED_ELSEWHERE');
+      if (snapshot && (snap.serviceKey === null || !snapshot.serviceSet.includes(snap.serviceKey))) return skip(it, 'SERVICE_CHANGED');
+      if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'OPTED_OUT');
       if (!toParent.length) {
-        // Nothing written yet for this request: it must still be what the lead approved.
-        if (snap.statusCategory === 'done') return skip(it, 'CHANGED_STATUS');
-        if (snap.links.some((l) => l.typeName === cfg.linkTypeName && l.otherKey !== parentKey)) return skip(it, 'LINKED_ELSEWHERE');
-        if (snapshot && (snap.serviceKey === null || !snapshot.serviceSet.includes(snap.serviceKey))) return skip(it, 'SERVICE_CHANGED');
-        if (snap.labels.includes(OPT_OUT_LABEL)) return skip(it, 'OPTED_OUT');
         // Take the item away from Cancel (which flips PENDING rows only) BEFORE the link: Cancel won first → nothing is
         // written; this write won → a crash after the link is recovered on redelivery (HELD_UNKNOWN 'LINK' reads as
         // PENDING above and adopts the existing link) instead of a CANCELLED row hiding a linked request. Already
@@ -491,7 +494,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
           const t = ts.v.find((x) => x.name === cfg.pendingTransition && x.toStatusCategory !== 'done');
           if (!t) note = ts.v.some((x) => x.name === cfg.pendingTransition) ? 'TRANSITION_WOULD_CLOSE' : 'NO_TRANSITION';
           else if (snap.statusId !== t.toStatusId) {
-            const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id), { postStatus: t.toStatusId });
+            const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id, t.fields), { postStatus: t.toStatusId });
             if (w === 'held' || w === 'ok') return w;
             const again = await readOrFail(it, () => jira.getIssue(it.issueKey));
             if (again === 'ok') return 'ok';
@@ -577,7 +580,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
         // The fix note is posted; a request that cannot be resolved is a failure to repair (Retry), never "done".
         if (!t) return fail(it, 'NO_TRANSITION: no transition into a done status is available on this request');
         else {
-          const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id));
+          const w = await attempt(it, 'TRANSITION', () => jira.transition(it.issueKey, t.id, t.fields));
           if (w === 'held' || w === 'ok') return w;
         }
       }
@@ -593,7 +596,10 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
   }
 }
 
+/** Done-category transitions that would tell a customer their request was refused, not fixed: never a fallback. */
+const NOT_A_FIX = /cancel|declin|reject|won.?t|duplicate|obsolete|withdraw/i;
+
 export function pickDone<T extends { id: string; name: string; toStatusCategory: string }>(ts: readonly T[], cfg: Pick<ProjectConfig, 'doneTransition'>): T | undefined {
-  return (cfg.doneTransition ? ts.find((t) => t.name === cfg.doneTransition && t.toStatusCategory === 'done') : undefined) ?? ts.find((t) => t.toStatusCategory === 'done');
+  return (cfg.doneTransition ? ts.find((t) => t.name === cfg.doneTransition && t.toStatusCategory === 'done') : undefined) ?? ts.find((t) => t.toStatusCategory === 'done' && !NOT_A_FIX.test(t.name));
 }
 

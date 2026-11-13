@@ -1,9 +1,10 @@
 /** Executor: idempotent, batched, resumable, one writer per storm — with failure injection on every write. */
 import { describe, expect, it } from 'vitest';
-import { LEASE_TTL_MS, parentLabel, UNKNOWN_SETTLE_MS } from '../src/flow/executor';
+import { LEASE_TTL_MS, parentLabel, pickDone, UNKNOWN_SETTLE_MS } from '../src/flow/executor';
 import { cancelRemaining, pauseJob, resumeJob, retryFailed } from '../src/flow/approve';
 import { approvedFold, harness, type Harness } from './support/harness';
-import { job } from './support/builders';
+import { job, storm as stormRow } from './support/builders';
+import { dismissStorm } from '../src/flow/cascade';
 
 const ops = (h: Harness, op: string) => h.jira.writes.filter((w) => w.op === op);
 const countBy = (xs: { key: string }[]) => xs.reduce<Record<string, number>>((a, x) => ((a[x.key] = (a[x.key] ?? 0) + 1), a), {});
@@ -460,6 +461,80 @@ describe('executor: one cascade waits for every fold', () => {
     expect(items.find((i) => i.issueKey === keys[0])!.step).toBe('DONE');
     expect(h.jira.publicReplies(keys[0]!)).toHaveLength(1);
     for (const k of keys.slice(1)) expect(items.find((i) => i.issueKey === k)!.step).toBe('CANCELLED');
+  });
+
+  it('adopting an existing link to the parent never skips the live checks: opted out after the link → no reply', async () => {
+    const h = await harness();
+    const { jobId, keys } = await approvedFold(h, 2);
+    const real = h.jira.createLink.bind(h.jira);
+    let once = true;
+    h.jira.createLink = async (type, parent, child) => {
+      const r = await real(type, parent, child);
+      if (once) {
+        once = false;
+        throw new Error('worker killed');
+      }
+      return r;
+    };
+    await expect(h.run(jobId)).rejects.toThrow(/killed/);
+    h.jira.issues.get(keys[0]!)!.snap.labels.push('floodgate-skip'); // an agent opts it out before the redelivery
+    h.clock.now += 700_000;
+    await h.run(jobId);
+    await h.drain();
+    const item = (await h.store.items(jobId)).find((i) => i.issueKey === keys[0])!;
+    expect([item.step, item.skipReason]).toEqual(['SKIPPED', 'OPTED_OUT']);
+    expect(h.jira.publicReplies(keys[0]!)).toEqual([]);
+  });
+
+  it('a crash inside finalize leaves the job live: the next run finishes the storm transition', async () => {
+    const h = await harness();
+    const { jobId, stormId } = await approvedFold(h, 2);
+    const real = h.store.updateStorm.bind(h.store);
+    let calls = 0;
+    h.store.updateStorm = async (id, patch) => {
+      if ('phase' in patch && patch.phase === 'FOLDED' && calls++ === 0) throw new Error('worker killed');
+      return real(id, patch);
+    };
+    await expect(h.run(jobId)).rejects.toThrow(/killed/);
+    expect(['APPROVED', 'RUNNING']).toContain((await h.store.getJob(jobId))!.status);
+    h.clock.now += 700_000;
+    await h.run(jobId);
+    expect((await h.store.getJob(jobId))!.status).toBe('DONE');
+    expect((await h.store.getStorm(stormId))!.phase).toBe('FOLDED');
+  });
+
+  it('pickDone never falls back to a done transition that reads as a refusal (Cancel request, Decline)', () => {
+    const ts = [
+      { id: '1', name: 'Cancel request', toStatusCategory: 'done' },
+      { id: '2', name: 'Decline', toStatusCategory: 'done' },
+      { id: '3', name: 'Resolve this issue', toStatusCategory: 'done' },
+    ];
+    expect(pickDone(ts, { doneTransition: null })!.id).toBe('3');
+    expect(pickDone(ts, { doneTransition: 'Missing' })!.id).toBe('3');
+    expect(pickDone(ts.slice(0, 2), { doneTransition: null })).toBeUndefined();
+    expect(pickDone(ts, { doneTransition: 'Decline' })!.id).toBe('2'); // the lead's own mapping is respected
+  });
+
+  it('Retry failed restarts the transient-read budget and clears ambiguous-write state', async () => {
+    const h = await harness();
+    const { jobId, keys } = await approvedFold(h, 2);
+    await h.run(jobId);
+    await h.drain();
+    await h.store.updateItem(jobId, keys[0]!, { step: 'FAILED', attempts: 3, unknownOp: 'COMMENT', unknownAtMs: h.clock.now, lastError: 'read failed' });
+    await h.store.updateJob(jobId, { status: 'PARTIAL' });
+    expect(await retryFailed(h.deps, jobId, 'lead-1', h.clock.now)).toBe(1);
+    const it0 = (await h.store.items(jobId)).find((i) => i.issueKey === keys[0])!;
+    expect([it0.step, it0.attempts, it0.unknownOp, it0.unknownAtMs]).toEqual(['PENDING', 0, null, null]);
+  });
+
+  it('dismissing a storm frees the claims of an approval still in flight', async () => {
+    const h = await harness();
+    await h.store.insertStorm(stormRow({ stormId: 'st-d' }));
+    await h.store.insertJob(job({ jobId: 'j-flight', stormId: 'st-d', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: h.clock.now, fingerprint: 'fl' }));
+    await h.store.claim('j-flight', ['SUP-9']);
+    await dismissStorm(h.store, 'st-d', 'lead-1', h.clock.now);
+    expect((await h.store.getJob('j-flight'))!.status).toBe('DISMISSED');
+    expect(await h.store.claimedBy(['SUP-9'])).toEqual({});
   });
 });
 

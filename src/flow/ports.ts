@@ -53,6 +53,8 @@ export interface TransitionInfo {
   name: string;
   toStatusId: string;
   toStatusCategory: StatusCategory;
+  /** Screen fields the transition needs (only a required Resolution is ever filled), passed back to transition(). */
+  fields?: Record<string, unknown>;
 }
 
 export interface JiraPort {
@@ -72,7 +74,7 @@ export interface JiraPort {
   /** Internal note (agents only). */
   postInternalComment(key: string, text: string): Promise<string>;
   getTransitions(key: string): Promise<TransitionInfo[]>;
-  transition(key: string, transitionId: string): Promise<void>;
+  transition(key: string, transitionId: string, fields?: Record<string, unknown>): Promise<void>;
   setProperty(key: string, name: string, value: unknown): Promise<void>;
   statusChanges(key: string): Promise<StatusChange[]>;
 }

@@ -121,18 +121,25 @@ describe('RestJiraPort', () => {
     expect(await jira.statusChanges('SUP-7')).toEqual([{ atMs: Date.parse('2026-11-14T10:02:00Z'), authorType: 'atlassian', fromId: '1', toId: '3' }]);
   });
 
-  it('transitions with required screen fields are never offered; the parent is the outward side of the link', async () => {
+  it('a required Resolution is filled (Done first); any other required field drops the transition; the parent is the outward side of the link', async () => {
     const { jira, calls } = port((c) => {
       if (c.path.includes('/transitions?'))
         return ok({
           transitions: [
-            { id: '5', name: 'Resolve', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true } } },
+            { id: '5', name: 'Resolve', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true, allowedValues: [{ id: '10001', name: "Won't do" }, { id: '10000', name: 'Done' }] } } },
             { id: '6', name: 'Close', to: { id: '5', statusCategory: { key: 'done' } } },
+            { id: '7', name: 'Escalate', to: { id: '3', statusCategory: { key: 'indeterminate' } }, fields: { customfield_1: { required: true } } },
+            { id: '8', name: 'Resolve (no values)', to: { id: '4', statusCategory: { key: 'done' } }, fields: { resolution: { required: true } } },
           ],
         });
       return ok({});
     });
-    expect(await jira.getTransitions('SUP-7')).toEqual([{ id: '6', name: 'Close', toStatusId: '5', toStatusCategory: 'done' }]);
+    expect(await jira.getTransitions('SUP-7')).toEqual([
+      { id: '5', name: 'Resolve', toStatusId: '4', toStatusCategory: 'done', fields: { resolution: { id: '10000' } } },
+      { id: '6', name: 'Close', toStatusId: '5', toStatusCategory: 'done' },
+    ]);
+    await jira.transition('SUP-7', '5', { resolution: { id: '10000' } });
+    expect(calls.at(-1)!.body).toEqual({ transition: { id: '5' }, fields: { resolution: { id: '10000' } } });
     await jira.createLink('Problem/Incident', 'SUP-1', 'SUP-7');
     expect(calls.at(-1)!.body).toEqual({ type: { name: 'Problem/Incident' }, outwardIssue: { key: 'SUP-1' }, inwardIssue: { key: 'SUP-7' } });
   });
