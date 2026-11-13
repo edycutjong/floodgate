@@ -551,7 +551,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     }
 
     if (step === 'REPLIED') {
-      let note = it.skipReason;
+      const note = it.skipReason;
       if (note !== 'CUSTOMER_REPLIED' && snap.statusCategory !== 'done') {
         const ts = await readOrFail(it, () => jira.getTransitions(it.issueKey));
         if (ts === 'ok') return 'ok';
