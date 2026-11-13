@@ -132,3 +132,23 @@ describe('parseRetryAfter (a2a r03)', () => {
     expect(parseRetryAfter('-5', now)).toBeNull();
   });
 });
+
+describe('consent and internal notes', () => {
+  it('passes Forge\'s asUser consent error through unwrapped (the platform shows "Allow access" only for that error)', async () => {
+    const consent = Object.assign(new Error('Authentication Required'), { name: 'NEEDS_AUTHENTICATION_ERR' });
+    const { t } = fake(() => consent);
+    await expect(new JiraClient(t).myPermissions('SUP', ['BROWSE_PROJECTS'])).rejects.toBe(consent);
+    const { t: t2 } = fake(() => new Error('socket hang up'));
+    await expect(new JiraClient(t2).myPermissions('SUP', ['BROWSE_PROJECTS'])).rejects.toBeInstanceOf(JiraError);
+  });
+
+  it('posts the agent-only note through the platform API with sd.public.comment internal (works on the non-request parent)', async () => {
+    const { t, calls } = fake(() => ok({ id: '9' }, 201));
+    await new JiraClient(t).addInternalComment('SUP-900', 'Floodgate: resolved.');
+    expect(calls[0]!.method).toBe('POST');
+    expect(calls[0]!.path).toBe('/rest/api/3/issue/SUP-900/comment');
+    const body = calls[0]!.body as { body: { type: string }; properties: unknown };
+    expect(body.body.type).toBe('doc');
+    expect(body.properties).toEqual([{ key: 'sd.public.comment', value: { internal: true } }]);
+  });
+});

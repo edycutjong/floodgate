@@ -65,13 +65,13 @@ export async function onParentUpdated(deps: { store: Store; jira: JiraPort; now:
     // Reopened and resolved again: propose the close again (still only a proposal; the lead approves it).
     if (!(await store.updateJob(existing.jobId, { status: 'PROPOSED', approvedBy: null, approvedMs: null }, ['DISMISSED']))) return 'EXISTS';
     await store.audit({ atMs: now(), actor: 'floodgate', action: 'CASCADE_PROPOSED', stormId: storm.stormId, detail: `${issueKey} resolved again in Jira` });
-    await jira.postInternalComment(issueKey, 'Floodgate: this incident is resolved again. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
+    await agentNote(jira, issueKey, 'Floodgate: this incident is resolved again. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
     return 'PROPOSED';
   }
   if (existing) return 'EXISTS'; // a Resolve from the queue page already wrote the APPROVED job first
   if (!(await store.insertJob({ ...cascadeJob(storm.stormId, DEFAULT_FIX_NOTE, 'trigger'), previewId: await foldPreviewId(store, storm.stormId) }))) return 'EXISTS';
   await store.audit({ atMs: now(), actor: 'floodgate', action: 'CASCADE_PROPOSED', stormId: storm.stormId, detail: `${issueKey} resolved in Jira` });
-  await jira.postInternalComment(issueKey, 'Floodgate: this incident is resolved. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
+  await agentNote(jira, issueKey, 'Floodgate: this incident is resolved. Review the fix note and approve the close on the Floodgate queue page; customers hear nothing until then.');
   return 'PROPOSED';
 }
 
@@ -136,4 +136,14 @@ export async function dismissStorm(store: Store, stormId: string, accountId: str
   await store.updateStorm(stormId, { phase: 'DISMISSED', activeKey: null, subsidedMs: nowMs });
   for (const j of jobs) if (j.status === 'PROPOSED') await store.updateJob(j.jobId, { status: 'DISMISSED' }, ['PROPOSED']);
   await store.audit({ atMs: nowMs, actor: accountId, action: 'DISMISS_STORM', stormId, detail: 'false alarm' });
+}
+
+/** The proposal is the job row (already written); the agent note on the parent is a courtesy. Its failure must not
+ *  throw the trigger after the row exists (a redelivery would only find EXISTS and the note would never come). */
+async function agentNote(jira: Pick<JiraPort, 'postInternalComment'>, issueKey: string, text: string): Promise<void> {
+  try {
+    await jira.postInternalComment(issueKey, text);
+  } catch (e) {
+    console.warn(`cascade: agent note on ${issueKey} not posted (${String(e).slice(0, 120)}); the queue page banner still shows the proposal`);
+  }
 }

@@ -3,7 +3,7 @@
  */
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
-import { JiraClient } from './jira/client';
+import { isConsentError, JiraClient } from './jira/client';
 import { forgeTransport } from './jira/forge-transport';
 import { RestJiraPort } from './jira/port';
 import { ensureSchema } from './sql/migrations';
@@ -80,6 +80,14 @@ function stringRecord(v: unknown): Record<string, string> | undefined {
   return out;
 }
 
+/** Resolvers past the first page load start from a migrated schema too (a no-op once this instance has run it): a cold
+ *  instance that lands on one of them first gets a working answer, not a raw SQL error. */
+const define = (key: string, fn: Parameters<typeof resolver.define>[1]) =>
+  resolver.define(key, async (req) => {
+    await ensureSchema();
+    return fn(req);
+  });
+
 resolver.define('getState', async ({ context }) => {
   await ensureSchema();
   return { ...(await app.getState(deps(), viewerOf(context))), diagnostics: diagnosticsOn() };
@@ -88,7 +96,7 @@ resolver.define('getPreview', async ({ payload, context }) => {
   await ensureSchema();
   return app.getPreview(deps(), viewerOf(context), payload as P);
 });
-resolver.define('approveFold', async ({ payload, context }) => {
+define('approveFold', async ({ payload, context }) => {
   const x = payload as P;
   return app.approve(deps(), viewerOf(context), {
     previewId: String(x.previewId ?? ''),
@@ -100,18 +108,18 @@ resolver.define('approveFold', async ({ payload, context }) => {
     proposalJobId: typeof x.proposalJobId === 'string' ? x.proposalJobId : undefined,
   });
 });
-resolver.define('decideSuggestion', async ({ payload, context }) => app.decideSuggestion(deps(), viewerOf(context), payload as P));
-resolver.define('jobControl', async ({ payload, context }) => app.jobControl(deps(), viewerOf(context), payload as P));
-resolver.define('jobLog', async ({ payload, context }) => app.jobLog(deps(), viewerOf(context), payload as P));
-resolver.define('resolveIncident', async ({ payload, context }) => app.resolve(deps(), viewerOf(context), payload as P));
-resolver.define('dismiss', async ({ payload, context }) => app.dismiss(deps(), viewerOf(context), payload as P));
-resolver.define('getReport', async ({ payload, context }) => app.report(deps(), viewerOf(context), (payload ?? {}) as P));
-resolver.define('explainRefusal', async ({ payload, context }) => app.explainRefusal(deps(), viewerOf(context), payload as P));
+define('decideSuggestion', async ({ payload, context }) => app.decideSuggestion(deps(), viewerOf(context), payload as P));
+define('jobControl', async ({ payload, context }) => app.jobControl(deps(), viewerOf(context), payload as P));
+define('jobLog', async ({ payload, context }) => app.jobLog(deps(), viewerOf(context), payload as P));
+define('resolveIncident', async ({ payload, context }) => app.resolve(deps(), viewerOf(context), payload as P));
+define('dismiss', async ({ payload, context }) => app.dismiss(deps(), viewerOf(context), payload as P));
+define('getReport', async ({ payload, context }) => app.report(deps(), viewerOf(context), (payload ?? {}) as P));
+define('explainRefusal', async ({ payload, context }) => app.explainRefusal(deps(), viewerOf(context), payload as P));
 resolver.define('getOnboarding', async ({ context }) => {
   await ensureSchema();
   return app.onboarding(deps(), viewerOf(context));
 });
-resolver.define('createLinkType', async ({ context }) => app.createLinkTypeFor(deps(), viewerOf(context), (n, i, o) => asApp().createLinkType(n, i, o)));
+resolver.define('createLinkType', async ({ context }) => app.createLinkTypeFor(deps(), viewerOf(context), (n, i, o) => asUser().createLinkType(n, i, o)));
 resolver.define('seedDemoStorm', async ({ payload, context }) => app.seedDemo(deps(), viewerOf(context), (payload ?? {}) as P));
 resolver.define('getSeed', async ({ context }) => app.seedStatus(deps(), viewerOf(context)));
 resolver.define('retrySeed', async ({ context }) => app.seedRetry(deps(), viewerOf(context)));
@@ -238,11 +246,14 @@ interface ActionPayload {
 async function actionViewer(payload: ActionPayload): Promise<Viewer | string> {
   const projectKey = payload.projectKey ?? payload.context?.jira?.projectKey;
   if (!projectKey || !/^[A-Z][A-Z0-9_]*$/.test(projectKey)) return 'Which service project? Give me its key, for example SUP.';
+  let canBrowse: boolean;
   try {
-    await requirePermission(projectKey, 'BROWSE_PROJECTS');
-  } catch {
-    return `You need permission to browse ${projectKey} to use Floodgate there.`;
+    canBrowse = (await asUser().myPermissions(projectKey, ['BROWSE_PROJECTS'])).BROWSE_PROJECTS === true;
+  } catch (e) {
+    if (isConsentError(e)) throw e; // the platform turns this into the "Allow access" prompt
+    return `I could not check your permissions on ${projectKey} just now (Jira did not answer). Try again in a moment.`;
   }
+  if (!canBrowse) return `You need permission to browse ${projectKey} to use Floodgate there.`;
   await ensureSchema();
   const project = await asApp().getProject(projectKey);
   if (project.projectTypeKey !== 'service_desk') return `${projectKey} is not a service project.`;

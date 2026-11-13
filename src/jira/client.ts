@@ -102,6 +102,11 @@ export interface RawHistory {
   items: { field: string; fieldId?: string; from: string | null; to: string | null }[];
 }
 
+/** Forge's NeedsAuthenticationError (asUser before the user granted access). Matched by name: no @forge/api import here. */
+export function isConsentError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'NEEDS_AUTHENTICATION_ERR';
+}
+
 export class JiraClient {
   constructor(private readonly t: Transport) {}
 
@@ -111,6 +116,9 @@ export class JiraClient {
     try {
       res = await this.t.request(method, path, body, headers);
     } catch (e) {
+      // Forge's asUser consent error must reach the platform unwrapped: only then does Custom UI (or Rovo) show the
+      // "Allow access" prompt. A judge is the first user on their site, so this is the very first call they make.
+      if (isConsentError(e)) throw e;
       throw new JiraError(read ? 'RETRY' : 'UNKNOWN', 0, renderPath(path), null, String(e));
     }
     const outcome = classify(res.status, !read);
@@ -268,8 +276,16 @@ export class JiraClient {
   }
 
   /** Internal note on a request (agents only, never on the portal). */
+  /**
+   * Internal (agent-only) note through the platform API, so it also works on an issue that is not a customer request
+   * (the internal parent: `/servicedeskapi/request/{key}/comment` 404s there). `sd.public.comment` internal:true is
+   * the JSM property that keeps it off the portal.
+   */
   async addInternalComment(issueKey: string, body: string) {
-    return this.call<{ id: string; public: boolean }>('POST', p`/rest/servicedeskapi/request/${issueKey}/comment`, { body, public: false });
+    return this.call<{ id: string }>('POST', p`/rest/api/3/issue/${issueKey}/comment`, {
+      body: adf(body),
+      properties: [{ key: 'sd.public.comment', value: { internal: true } }],
+    });
   }
 
   /** Every comment on an issue (platform API: carries author.accountType and jsdPublic), paged until exhausted. */
