@@ -1,6 +1,6 @@
 /** The browser's fold set and hash agree with the server's, on every threshold step over the decoy fixture. */
 import { describe, expect, it } from 'vitest';
-import { foldAt, keySetHash as uiHash, gateRefused } from '../static/queue-page/src/fold';
+import { approvedFolds, foldAt, keySetHash as uiHash, gateRefused } from '../static/queue-page/src/fold';
 import { foldFromSnapshot } from '../src/flow/preview';
 import { keySetHash } from '../src/core/plan';
 import { computePreview } from '../src/flow/preview';
@@ -29,5 +29,18 @@ describe('queue page fold set = server fold set', () => {
       expect(await uiHash(foldAt(p.rows, s))).toBe(keySetHash(server));
     }
     expect(await uiHash(foldAt(p.rows, p.sFold))).toBe(p.keySetHash);
+  });
+});
+
+describe('storm card fold logs', () => {
+  it('only approved folds get a progress log: a Rovo proposal or an unfinished approval never looks like a running fold', () => {
+    const jobs = [
+      { jobId: 'rovo-1', kind: 'FOLD', status: 'PROPOSED', approvedBy: null },
+      { jobId: 'rovo-0', kind: 'FOLD', status: 'ACCEPTED', approvedBy: null },
+      { jobId: 'ui-dead', kind: 'FOLD', status: 'SUPERSEDED', approvedBy: null },
+      { jobId: 'fold-1', kind: 'FOLD', status: 'RUNNING', approvedBy: 'lead-1' },
+      { jobId: 'close-1', kind: 'CASCADE', status: 'APPROVED', approvedBy: 'lead-1' },
+    ];
+    expect(approvedFolds(jobs).map((j) => j.jobId)).toEqual(['fold-1']);
   });
 });

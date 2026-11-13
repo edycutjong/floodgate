@@ -1,6 +1,6 @@
 import { invoke } from '@forge/bridge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { compareKeys, foldAt, gateRefused, keySetHash } from './fold';
+import { approvedFolds, compareKeys, foldAt, gateRefused, keySetHash } from './fold';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
 
@@ -241,7 +241,7 @@ function bannerLine(s: Storm, windowMin: number): string {
 function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView[]; state: State; reload: () => Promise<unknown> }) {
   const [reviewing, setReviewing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const fold = jobs.filter((j) => j.kind === 'FOLD');
+  const fold = approvedFolds(jobs);
   const runningFold = fold.find((j) => LIVE_FOLD.includes(j.status));
   const cascade = jobs.find((j) => j.kind === 'CASCADE' && j.status !== 'DISMISSED');
   const plate = storm.phase === 'OPEN' ? 'STORM' : storm.phase === 'FOLDED' ? 'FOLDED' : storm.phase === 'CLOSING' ? 'CLOSING' : storm.phase;

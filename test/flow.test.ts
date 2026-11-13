@@ -182,25 +182,55 @@ describe('preview and Approve', () => {
     await expect(approveFold(h.deps, input)).rejects.toThrow(/worker killed/);
     expect(await h.store.claimedBy(fold)).toEqual({});
     h.store.saveVariants = save;
-    expect((await approveFold(h.deps, input)).total).toBe(fold.length);
+    const queued = h.queue.length;
+    const again = await approveFold(h.deps, input);
+    expect(again.total).toBe(fold.length);
+    // The retry is a real, approved, queued fold, not the dead attempt handed back by its fingerprint.
+    expect((await h.store.getJob(again.jobId))!).toMatchObject({ status: 'APPROVED', approvedBy: 'lead-1' });
+    expect(h.queue.length).toBe(queued + 1);
+    expect(Object.values(await h.store.claimedBy(fold))).toEqual(fold.map(() => again.jobId));
+    await h.drain();
+    expect((await h.store.getJob(again.jobId))!.status).toBe('DONE');
   });
 
-  it('two approvers of one proposal: the loser never releases the winner\'s claims', async () => {
+  it('two approvers of one proposal: one wins before any claim, the loser writes nothing and holds nothing', async () => {
     const { h, storm, p } = await stormWithDecoys();
     const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
     const proposal = { jobId: 'prop-1', stormId: storm.stormId, kind: 'FOLD' as const, fingerprint: 'rovo', status: 'PROPOSED' as const, proposedBy: 'rovo' as const, approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null };
     await h.store.insertJob(proposal);
     const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, proposalJobId: 'prop-1' };
-    // lead-2 passed the gate; lead-1 completes a whole approve before lead-2 claims (both share the proposal's jobId).
-    const claim = h.store.claim.bind(h.store);
-    h.store.claim = async (jobId, keys) => {
-      h.store.claim = claim;
-      await approveFold(h.deps, { ...input, accountId: 'lead-1' });
-      return claim(jobId, keys);
+    // Both calls interleave on the same event loop (every store call is async).
+    const [r1, r2] = await Promise.allSettled([approveFold(h.deps, { ...input, accountId: 'lead-1' }), approveFold(h.deps, { ...input, accountId: 'lead-2' })]);
+    const won = [r1, r2].filter((r) => r.status === 'fulfilled');
+    const lost = [r1, r2].filter((r) => r.status === 'rejected');
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(String((lost[0] as PromiseRejectedResult).reason)).toMatch(/already decided/);
+    const winner = (won[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof approveFold>>>).value;
+    expect(winner.fromProposal).toBe('prop-1');
+    expect(Object.values(await h.store.claimedBy(fold))).toEqual(fold.map(() => winner.jobId));
+    expect((await h.store.items(winner.jobId)).length).toBe(fold.length);
+    expect(await h.store.items('prop-1')).toEqual([]);
+    expect((await h.store.getJob('prop-1'))!.status).toBe('ACCEPTED');
+    expect((await h.store.jobsForStorm(storm.stormId)).filter((j) => j.kind === 'FOLD' && j.approvedBy)).toHaveLength(1);
+  });
+
+  it('a proposal whose approval fails is open again, holds nothing, and can be approved', async () => {
+    const { h, storm, p } = await stormWithDecoys();
+    const fold = foldFromSnapshot((await h.store.getPreview(p.previewId))!, p.sFold);
+    const proposal = { jobId: 'prop-2', stormId: storm.stormId, kind: 'FOLD' as const, fingerprint: 'rovo-2', status: 'PROPOSED' as const, proposedBy: 'rovo' as const, approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null };
+    await h.store.insertJob(proposal);
+    const input = { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, proposalJobId: 'prop-2', accountId: 'lead-1' };
+    const save = h.store.saveVariants.bind(h.store);
+    h.store.saveVariants = async () => {
+      throw new Error('worker killed');
     };
-    await expect(approveFold(h.deps, { ...input, accountId: 'lead-2' })).rejects.toThrow(/already decided/);
-    expect(Object.values(await h.store.claimedBy(fold))).toEqual(fold.map(() => 'prop-1'));
-    expect((await h.store.getJob('prop-1'))!.approvedBy).toBe('lead-1');
+    await expect(approveFold(h.deps, input)).rejects.toThrow(/worker killed/);
+    expect(await h.store.claimedBy(fold)).toEqual({});
+    expect((await h.store.getJob('prop-2'))!.status).toBe('PROPOSED');
+    h.store.saveVariants = save;
+    const ok = await approveFold(h.deps, input);
+    expect((await h.store.getJob(ok.jobId))!).toMatchObject({ status: 'APPROVED', approvedBy: 'lead-1' });
   });
 
   it('D4 window upper bound: after a storm subsides, a similar later request never enters its universe', async () => {

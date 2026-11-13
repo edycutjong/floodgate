@@ -187,15 +187,19 @@ describe('propose-fold stores a proposal and nothing else', () => {
     const { keySetHash } = await import('../src/core/plan');
     const keys = foldFromSnapshot(snap, p.sFold).filter((k) => k !== 'SUP-613');
     const done = await app.approve(deps, viewer(), { previewId: p.previewId, sFold: p.sFold, keySetHash: keySetHash(keys), replyCanonical: p.proposal!.reply, excludedKeys: ['SUP-613'], proposalJobId: p.proposal!.jobId });
-    expect(done.jobId).toBe(p.proposal!.jobId);
+    // The proposal is a decision, the fold is its own job: the proposal is ACCEPTED and holds no items or claims.
+    expect(done.jobId).not.toBe(p.proposal!.jobId);
+    expect(done.fromProposal).toBe(p.proposal!.jobId);
     expect(done.total).toBe(13);
     const j = (await h.store.getJob(done.jobId))!;
-    expect(j).toMatchObject({ status: 'APPROVED', proposedBy: 'rovo', approvedBy: 'lead-1' });
+    expect(j).toMatchObject({ status: 'APPROVED', approvedBy: 'lead-1' });
+    expect((await h.store.getJob(p.proposal!.jobId))!).toMatchObject({ status: 'ACCEPTED', approvedBy: null });
+    expect(await h.store.items(p.proposal!.jobId)).toEqual([]);
     await h.drain();
     expect(h.jira.writes.some((w) => w.key === 'SUP-613')).toBe(false);
     expect(h.jira.writes.some((w) => w.key === 'SUP-612')).toBe(true);
-    expect((await h.store.suggestions(done.jobId)).map((x) => [x.issueKey, x.state, x.decidedBy])).toEqual([['SUP-612', 'KEPT', 'lead-1'], ['SUP-613', 'ACCEPTED', 'lead-1']]);
-    expect(await app.decideSuggestion(deps, viewer(), { jobId: done.jobId, issueKey: 'SUP-612', accept: true }).catch((e: unknown) => e)).toBeInstanceOf(app.NotFound);
+    expect((await h.store.suggestions(p.proposal!.jobId)).map((x) => [x.issueKey, x.state, x.decidedBy])).toEqual([['SUP-612', 'KEPT', 'lead-1'], ['SUP-613', 'ACCEPTED', 'lead-1']]);
+    expect(await app.decideSuggestion(deps, viewer(), { jobId: p.proposal!.jobId, issueKey: 'SUP-612', accept: true }).catch((e: unknown) => e)).toBeInstanceOf(app.NotFound);
   });
 });
 
@@ -246,7 +250,7 @@ describe('QA r1 regressions', () => {
     expect(keys.length).toBeGreaterThan(0);
     for (const l of lowest) expect(keys).not.toContain(l.key);
     const done = await app.approve(deps, viewer(), { previewId: p.previewId, sFold: sHigh, keySetHash: keySetHash(keys), replyCanonical: reply, proposalJobId: p.proposal!.jobId });
-    expect((await h.store.suggestions(done.jobId)).map((x) => x.state)).toEqual(['PENDING', 'PENDING']);
+    expect((await h.store.suggestions(done.fromProposal!)).map((x) => x.state)).toEqual(['PENDING', 'PENDING']);
   });
 
   it('a second approve of an already-approved proposal throws and changes neither its variants nor its refusals', async () => {

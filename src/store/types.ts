@@ -97,8 +97,9 @@ export interface Storm {
 }
 
 export type JobKind = 'FOLD' | 'CASCADE';
-export type JobStatus = 'PROPOSED' | 'APPROVED' | 'RUNNING' | 'PAUSED' | 'DONE' | 'PARTIAL' | 'FAILED' | 'SUPERSEDED' | 'DISMISSED';
-export const TERMINAL_JOB: readonly JobStatus[] = ['DONE', 'PARTIAL', 'FAILED', 'SUPERSEDED', 'DISMISSED'];
+/** ACCEPTED = a Rovo proposal a lead approved; the fold itself runs as a separate job. */
+export type JobStatus = 'PROPOSED' | 'APPROVED' | 'RUNNING' | 'PAUSED' | 'DONE' | 'PARTIAL' | 'FAILED' | 'SUPERSEDED' | 'DISMISSED' | 'ACCEPTED';
+export const TERMINAL_JOB: readonly JobStatus[] = ['DONE', 'PARTIAL', 'FAILED', 'SUPERSEDED', 'DISMISSED', 'ACCEPTED'];
 
 export interface Job {
   jobId: string;

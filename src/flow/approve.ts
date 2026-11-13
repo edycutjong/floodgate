@@ -22,7 +22,7 @@ export interface ApproveInput {
   replyCanonical: string;
   variants?: Record<string, string>;
   excludedKeys?: string[];
-  /** The PROPOSED job this approval came from (Rovo or a saved draft), if any. */
+  /** The PROPOSED job this approval came from (a Rovo proposal), if any. It is marked ACCEPTED; the fold is a new job. */
   proposalJobId?: string;
   accountId: string;
 }
@@ -40,7 +40,7 @@ export function fingerprint(keys: readonly string[], reply: string): string {
     .digest('hex');
 }
 
-export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promise<{ jobId: string; total: number; dropped: { key: string; reason: string }[] }> {
+export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promise<{ jobId: string; total: number; dropped: { key: string; reason: string }[]; fromProposal: string | null }> {
   const { store, jira, now } = deps;
   if (!input.accountId) throw new ApproveError('Approve needs a signed-in person');
   const snap = await store.getPreview(input.previewId);
@@ -97,32 +97,33 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
 
   const proposal = input.proposalJobId ? await store.getJob(input.proposalJobId) : null;
   if (proposal && proposal.kind !== 'FOLD') throw new ApproveError('That proposal is not a fold');
-  const jobId = proposal && proposal.status === 'PROPOSED' && proposal.stormId === storm.stormId ? proposal.jobId : randomUUID();
-  const won = await store.claim(jobId, gatePassed);
-  for (const k of gatePassed) if (!won.includes(k)) dropped.push({ key: k, reason: 'already in another fold' });
-  if (!won.length) throw new ApproveError('Every request in this set is already folded or no longer passes the gate');
-
-  const fp = fingerprint(won, reply);
-  // From here a throw (or a timeout) must not leave the claims behind: the keys would read "already in another fold"
-  // on every later preview and could never be folded.
+  if (proposal && proposal.stormId !== storm.stormId) throw new ApproveError('That proposal belongs to another storm');
+  // A proposal is a decision, never a running job: the first approver flips it PROPOSED -> ACCEPTED (compare-and-set)
+  // before claiming anything, so a second approver of the same proposal loses here having written nothing. Every
+  // approval then runs as its OWN job with its own claims, so no approver can release, or add items to, another's.
+  const accepted = proposal ? proposal.jobId : null;
+  if (accepted && !(await store.updateJob(accepted, { status: 'ACCEPTED' }, ['PROPOSED'])))
+    throw new ApproveError('This proposal was already decided or replaced: review the storm again');
+  const jobId = randomUUID();
+  let won: string[];
   try {
-    if (proposal && jobId === proposal.jobId) {
-      // Guarded: a second approver of the same proposal loses here, before it writes items, variants or refusals.
-      if (!(await store.updateJob(jobId, { fingerprint: fp, replyCanonical: reply, nTotal: won.length, previewId: snap.previewId }, ['PROPOSED'])))
-        throw new ApproveError('This proposal was already decided');
-    } else {
-      const j: Job = {
-        jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
-        replyCanonical: reply, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: won.length, nDone: 0, nSkipped: 0,
-        nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
-      };
-      if (!(await store.insertJob(j))) {
-        // Same set + same reply already approved (a double click): return that job, write nothing new.
-        const dup = jobs.find((x) => x.kind === 'FOLD' && x.fingerprint === fp);
-        await store.unclaim(jobId, won);
-        if (dup) return { jobId: dup.jobId, total: dup.nTotal, dropped };
-        throw new ApproveError('Could not record the fold job');
-      }
+    won = await store.claim(jobId, gatePassed);
+    for (const k of gatePassed) if (!won.includes(k)) dropped.push({ key: k, reason: 'already in another fold' });
+    if (!won.length) throw new ApproveError('Every request in this set is already folded or no longer passes the gate');
+
+    const fp = fingerprint(won, reply);
+    const j: Job = {
+      jobId, stormId: storm.stormId, kind: 'FOLD', fingerprint: fp, status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null,
+      replyCanonical: reply, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: won.length, nDone: 0, nSkipped: 0,
+      nFailed: 0, resumeAtMs: null, previewId: snap.previewId, cascadeGuard: null,
+    };
+    if (!(await store.insertJob(j))) {
+      // Same storm + same set + same reply is taken by an earlier job. We hold every claim in `won`, so that job holds
+      // none of these keys: it is a failed, cancelled or abandoned attempt (a live fold still holds its keys, and our
+      // claim would have lost). Free its fingerprint and record ours; never hand back a job that will not run.
+      const prior = (await store.jobsForStorm(storm.stormId)).find((x) => x.kind === 'FOLD' && x.fingerprint === fp);
+      const freed = prior && (await store.updateJob(prior.jobId, { fingerprint: `void|${prior.jobId}`, ...(prior.status === 'PROPOSED' ? { status: 'SUPERSEDED' as const } : {}) }, [prior.status]));
+      if (!freed || !(await store.insertJob(j))) throw new ApproveError('Could not record the fold job: approve again');
     }
     const items: Item[] = won.map((k) => ({
       jobId, issueKey: k, orgIds: rowBy.get(k)?.orgIds ?? [], step: 'PENDING', postStatus: null, postUpdatedMs: null, skipReason: null,
@@ -130,27 +131,31 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
     }));
     await store.insertItems(items);
     if ((await store.items(jobId)).length !== won.length) throw new ApproveError('Fold items were not all recorded: approve again');
-    // Re-read right before the variant write: once a rival's APPROVED lands, the executor may already be reading them.
-    if ((await store.getJob(jobId))?.status !== 'PROPOSED') throw new ApproveError('This proposal was already decided');
     await store.saveVariants(jobId, variants);
     if (excluded.length)
       await store.saveRefusals(excluded.map((k) => ({ stormId: storm.stormId, issueKey: k, code: 'EXCLUDED' as const, detail: `Excluded by ${input.accountId}`, score: rowBy.get(k)?.score ?? null })));
 
+    // Guarded: a fold another lead approved meanwhile supersedes this one (below), and then this approval loses.
     if (!(await store.updateJob(jobId, { status: 'APPROVED', approvedBy: input.accountId, approvedMs: now() }, ['PROPOSED'])))
-      throw new ApproveError('This proposal was already decided');
+      throw new ApproveError('Another fold was approved for this storm meanwhile: review the storm again');
   } catch (e) {
-    // Two approvers of one proposal share its jobId (and its claims): the one that lost the APPROVED transition must
-    // not release the winner's claims. Unclaim only while the job never got past PROPOSED.
+    // A throw (or a caught timeout) must not leave this attempt behind: its claims would read "already in another
+    // fold" on every later preview, and its fingerprint would block the same set. Only this job's own rows are touched.
     const j = await store.getJob(jobId);
-    if (!j || j.status === 'PROPOSED') await store.unclaim(jobId, won);
+    if (!j || !j.approvedBy) {
+      await store.unclaim(jobId, gatePassed);
+      if (j) await store.updateJob(jobId, { status: 'SUPERSEDED', fingerprint: `void|${jobId}` }, [j.status]);
+      // The proposal is open again unless another fold was approved meanwhile (then it is stale, not open).
+      if (accepted) await store.updateJob(accepted, { status: !j || j.status === 'PROPOSED' ? 'PROPOSED' : 'SUPERSEDED' }, ['ACCEPTED']);
+    }
     throw e;
   }
   for (const j of jobs)
     if (j.kind === 'FOLD' && j.status === 'PROPOSED' && j.jobId !== jobId && (await store.updateJob(j.jobId, { status: 'SUPERSEDED' }, ['PROPOSED'])))
       await store.unclaim(j.jobId, (await store.items(j.jobId)).map((i) => i.issueKey));
-  await store.audit({ atMs: now(), actor: input.accountId, action: 'APPROVE_FOLD', stormId: storm.stormId, detail: `${won.length} requests, ${excluded.length} excluded, ${dropped.length} dropped by the gate` });
+  await store.audit({ atMs: now(), actor: input.accountId, action: 'APPROVE_FOLD', stormId: storm.stormId, detail: `${won.length} requests, ${excluded.length} excluded, ${dropped.length} dropped by the gate${accepted ? `, from proposal ${accepted}` : ''}` });
   await deps.push({ jobId }, 0);
-  return { jobId, total: won.length, dropped };
+  return { jobId, total: won.length, dropped, fromProposal: accepted };
 }
 
 export async function pauseJob(store: Store, jobId: string, accountId: string, nowMs: number): Promise<boolean> {

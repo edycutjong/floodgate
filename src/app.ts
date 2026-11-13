@@ -264,12 +264,13 @@ export async function approve(deps: AppDeps, v: Viewer, input: Omit<ApproveInput
   const r = await approveFold({ store: deps.store, jira: deps.jira, now: deps.now, push: deps.pushFold }, { ...input, accountId: v.accountId });
   // A Rovo proposal's undecided suggestions are decided by the Approve itself: excluded = accepted, otherwise kept.
   // Suggestions for keys outside this fold were never shown to the lead, so they stay PENDING (stale), not "kept".
-  if (input.proposalJobId && r.jobId === input.proposalJobId) {
+  const pid = r.fromProposal;
+  if (pid) {
     const inFold = new Set(foldFromSnapshot(snap, input.sFold));
-    for (const s of await deps.store.suggestions(r.jobId)) {
+    for (const s of await deps.store.suggestions(pid)) {
       const excluded = (input.excludedKeys ?? []).includes(s.issueKey);
-      if (s.state === 'PENDING' && (excluded || inFold.has(s.issueKey))) await deps.store.decideSuggestion(r.jobId, s.issueKey, excluded ? 'ACCEPTED' : 'KEPT', v.accountId);
-      else if (s.state === 'ACCEPTED' && !excluded && inFold.has(s.issueKey)) await deps.store.decideSuggestion(r.jobId, s.issueKey, 'KEPT', v.accountId);
+      if (s.state === 'PENDING' && (excluded || inFold.has(s.issueKey))) await deps.store.decideSuggestion(pid, s.issueKey, excluded ? 'ACCEPTED' : 'KEPT', v.accountId);
+      else if (s.state === 'ACCEPTED' && !excluded && inFold.has(s.issueKey)) await deps.store.decideSuggestion(pid, s.issueKey, 'KEPT', v.accountId);
     }
   }
   return r;

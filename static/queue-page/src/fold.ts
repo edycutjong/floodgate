@@ -29,3 +29,11 @@ export async function keySetHash(keys: Iterable<string>): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(sorted.join('\n')));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
+
+/**
+ * The fold jobs that get a progress log on the storm card: only folds a person approved. A stored Rovo proposal, or
+ * an approval attempt that never completed, is not a fold and must never look like one is running (D1).
+ */
+export function approvedFolds<T extends { kind: string; approvedBy: string | null }>(jobs: readonly T[]): T[] {
+  return jobs.filter((j) => j.kind === 'FOLD' && j.approvedBy !== null);
+}
