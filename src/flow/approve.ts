@@ -97,7 +97,7 @@ export async function approveFold(deps: ApproveDeps, input: ApproveInput): Promi
   }
 
   const proposal = input.proposalJobId ? await store.getJob(input.proposalJobId) : null;
-  if (proposal && proposal.kind !== 'FOLD') throw new ApproveError('That proposal is not a fold');
+  if (proposal && (proposal.kind !== 'FOLD' || proposal.proposedBy !== 'rovo')) throw new ApproveError('That is not a Floodgate agent proposal');
   if (proposal && proposal.stormId !== storm.stormId) throw new ApproveError('That proposal belongs to another storm');
   // A proposal is a decision, never a running job: the first approver flips it PROPOSED -> ACCEPTED (compare-and-set)
   // before claiming anything, so a second approver of the same proposal loses here having written nothing. Every

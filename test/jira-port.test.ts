@@ -150,4 +150,16 @@ describe('RestJiraPort', () => {
     expect(adfText('plain')).toBe('plain');
     expect(adfText({ type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }] }] }] })).toBe('a');
   });
+
+  it('a batch read survives a key Jira no longer knows: a 400 on the chunk falls back to direct reads, a 404 drops that key', async () => {
+    const { jira } = port((c) => {
+      if (c.path === '/rest/api/3/field') return ok(FIELDS);
+      if (c.path.startsWith('/rest/api/3/search/jql')) return { status: 400, retryAfterSec: null, body: { errorMessages: ["An issue with key 'SUP-9' does not exist"] } };
+      if (c.path.startsWith('/rest/api/3/issue/SUP-9')) return { status: 404, retryAfterSec: null, body: {} };
+      if (c.path.startsWith('/rest/api/3/issue/SUP-8')) return ok({ id: '8', key: 'SUP-8', fields: { summary: 'x', created: '2026-12-01T10:00:00.000+0000', status: { id: '1', statusCategory: { key: 'new' } }, labels: [], issuelinks: [] } });
+      return ok({});
+    });
+    expect((await jira.getIssues(['SUP-8', 'SUP-9'])).map((i) => i.key)).toEqual(['SUP-8']);
+  });
 });
+

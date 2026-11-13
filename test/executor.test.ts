@@ -551,5 +551,50 @@ describe('executor: one cascade waits for every fold', () => {
     expect((await h.store.getJob('j-flight'))!.status).toBe('DISMISSED');
     expect(await h.store.claimedBy(['SUP-9'])).toEqual({});
   });
+
+  it('a cause no retry can fix parks the job with its reason: no Done transition for the parent → BLOCKED, janitor leaves it', async () => {
+    const h = await harness();
+    const { jobId, stormId } = await approvedFold(h, 2);
+    await h.run(jobId);
+    await h.drain();
+    const parent = (await h.store.getStorm(stormId))!.parentKey!;
+    h.jira.getTransitions = async () => [];
+    await h.store.insertJob(job({ jobId: 'cascade-b', stormId, kind: 'CASCADE', fingerprint: `cascade:${stormId}`, cascadeGuard: stormId, status: 'APPROVED', approvedBy: 'lead-1', approvedMs: h.clock.now, replyCanonical: 'Fixed: please try again.' }));
+    expect((await h.run('cascade-b')).outcome).toBe('BLOCKED');
+    const j = (await h.store.getJob('cascade-b'))!;
+    expect([j.status, j.pausedBy]).toEqual(['PAUSED', 'floodgate']);
+    expect((await h.store.auditFor(stormId)).some((a) => a.action === 'JOB_BLOCKED' && a.detail.includes(parent))).toBe(true);
+    h.clock.now += 30 * 60_000;
+    const { janitor } = await import('../src/app');
+    expect(await janitor({ store: h.store, jira: h.jira, now: h.now, pushFold: h.push, pushSeed: async () => {} })).toEqual([]);
+  });
+
+  it('a parent a person reopened after the close selected its children is never closed again over them', async () => {
+    const h = await harness();
+    const { jobId, stormId } = await approvedFold(h, 2);
+    await h.run(jobId);
+    await h.drain();
+    const parent = (await h.store.getStorm(stormId))!.parentKey!;
+    await h.store.insertJob(job({ jobId: 'cascade-r', stormId, kind: 'CASCADE', fingerprint: `cascade:${stormId}`, cascadeGuard: stormId, status: 'APPROVED', approvedBy: 'lead-1', approvedMs: h.clock.now, replyCanonical: 'Fixed: please try again.' }));
+    h.jira.tickMs = 150_000;
+    await h.run('cascade-r'); // parent closed, children selected, budget ends part-way
+    h.jira.tickMs = 0;
+    expect((await h.store.getJob('cascade-r'))!.status).not.toBe('DONE'); // stopped part-way, children selected
+    expect((await h.store.items('cascade-r')).length).toBeGreaterThan(0);
+    h.jira.applyStatus(parent, '1'); // a person reopens the incident
+    const before = h.jira.writes.filter((w) => w.op === 'transition').length;
+    expect((await h.run('cascade-r')).outcome).toBe('BLOCKED');
+    expect(h.jira.writes.filter((w) => w.op === 'transition').length).toBe(before);
+  });
+
+  it('a job waiting behind a lead-paused fold does not self-poke', async () => {
+    const h = await harness();
+    const { jobId, stormId } = await approvedFold(h, 2, { jobId: 'job-p' });
+    await h.store.updateJob(jobId, { pausedBy: 'lead-1' });
+    await h.store.insertJob(job({ jobId: 'cascade-w', stormId, kind: 'CASCADE', fingerprint: `cascade:${stormId}`, cascadeGuard: stormId, status: 'APPROVED', approvedBy: 'lead-1', approvedMs: h.clock.now, replyCanonical: 'Fixed.' }));
+    const queued = h.queue.length;
+    expect((await h.run('cascade-w')).outcome).toBe('WAIT_ORDER');
+    expect(h.queue.length).toBe(queued);
+  });
 });
 

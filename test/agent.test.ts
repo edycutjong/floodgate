@@ -276,7 +276,7 @@ describe('QA r1 regressions', () => {
     const { foldFromSnapshot } = await import('../src/flow/preview');
     const { keySetHash } = await import('../src/core/plan');
     const keys = foldFromSnapshot((await h.store.getPreview(preview.previewId))!, preview.sFold);
-    await expect(app.approve(deps, viewer(), { previewId: preview.previewId, sFold: preview.sFold, keySetHash: keySetHash(keys), replyCanonical: reply, proposalJobId: 'c-1' })).rejects.toThrow(/not a fold/);
+    await expect(app.approve(deps, viewer(), { previewId: preview.previewId, sFold: preview.sFold, keySetHash: keySetHash(keys), replyCanonical: reply, proposalJobId: 'c-1' })).rejects.toThrow(/not a Floodgate agent proposal/);
     expect((await h.store.getJob('c-1'))!).toMatchObject({ kind: 'CASCADE', status: 'PROPOSED', approvedBy: null });
   });
 

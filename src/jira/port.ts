@@ -5,7 +5,7 @@
  */
 import type { StatusCategory } from '../core/types';
 import type { CommentInfo, IssueLinkInfo, IssueSnapshot, JiraPort, StatusChange, TransitionInfo } from '../flow/ports';
-import type { JiraClient, RawUser } from './client';
+import { JiraError, type JiraClient, type RawUser } from './client';
 
 export const REQUEST_TYPE_SCHEMA = 'com.atlassian.servicedesk:vp-origin';
 export const ORGANIZATIONS_SCHEMA = 'com.atlassian.servicedesk:sd-customer-organizations';
@@ -113,7 +113,23 @@ export class RestJiraPort implements JiraPort {
   async getIssues(keys: readonly string[]): Promise<IssueSnapshot[]> {
     const safe = keys.filter((k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k));
     const out: IssueSnapshot[] = [];
-    for (let i = 0; i < safe.length; i += KEYS_PER_QUERY) out.push(...(await this.search(`key in (${safe.slice(i, i + KEYS_PER_QUERY).join(', ')})`)));
+    for (let i = 0; i < safe.length; i += KEYS_PER_QUERY) {
+      const part = safe.slice(i, i + KEYS_PER_QUERY);
+      try {
+        out.push(...(await this.search(`key in (${part.join(', ')})`)));
+      } catch (e) {
+        // JQL rejects the whole query when one key no longer exists (deleted, moved): read that chunk one by one, and
+        // a 404 then means "gone" for that key only (unverified live: Jira may instead omit the key, which is fine too).
+        if (!(e instanceof JiraError) || e.status !== 400) throw e;
+        for (const k of part) {
+          try {
+            out.push(await this.getIssue(k));
+          } catch (x) {
+            if (!(x instanceof JiraError) || x.status !== 404) throw x;
+          }
+        }
+      }
+    }
     return out;
   }
 

@@ -134,6 +134,18 @@ describe.each(factories)('Store contract: %s', (_name, make) => {
     expect(await store.claimedBy(['K-7', 'K-8', 'K-9'])).toEqual({ 'K-9': 'j-new' });
   });
 
+  it('orphan claims: only jobs that ended unapproved (superseded / dismissed) are listed', async () => {
+    await store.insertJob(job({ jobId: 'o-sup', stormId: 's-o', fingerprint: 'os', status: 'SUPERSEDED', approvedBy: null }));
+    await store.insertJob(job({ jobId: 'o-dis', stormId: 's-o', fingerprint: 'od', status: 'DISMISSED', approvedBy: null }));
+    await store.insertJob(job({ jobId: 'o-app', stormId: 's-o', fingerprint: 'oa', status: 'APPROVED', approvedBy: 'lead' }));
+    await store.insertJob(job({ jobId: 'o-acc', stormId: 's-o', fingerprint: 'oc', status: 'ACCEPTED', proposedBy: 'rovo', approvedBy: null }));
+    await store.claim('o-sup', ['O-1']);
+    await store.claim('o-dis', ['O-2']);
+    await store.claim('o-app', ['O-3']);
+    await store.claim('o-acc', ['O-4']);
+    expect((await store.orphanClaimJobs()).sort()).toEqual(['o-dis', 'o-sup']);
+  });
+
   it('previews, variants, refusals and audit round-trip', async () => {
     const rows = [{ key: 'SUP-1', service: 'login', createdMs: 5, score: 0.4, code: null, codeOnly: false, orgIds: ['o1'], matched: ['sso'], summary: 'SSO down' }];
     await store.savePreview({ previewId: 'pv-1', stormId: 's-p', createdMs: 10, serviceSet: ['login', 'billing'], centroidVersion: 'c1', t0Ms: 3, rows });

@@ -41,6 +41,7 @@ export interface ExecDeps {
 }
 
 export type RunOutcome =
+  | 'BLOCKED'
   | 'NOOP'
   | 'NOT_APPROVED'
   | 'PAUSED_BY_LEAD'
@@ -81,6 +82,10 @@ function effectiveStep(it: Item): ItemStep {
   return it.unknownOp === 'LINK' ? 'PENDING' : it.unknownOp === 'COMMENT' ? 'LINKED' : 'REPLIED';
 }
 
+/** A cause no retry can fix (no parent type, no Done transition, a parent a person reopened, a Jira 4xx in the
+ *  prelude): the job is parked with the reason instead of crashing into a janitor replay loop. */
+export class Blocked extends Error {}
+
 const isRateLimit = (e: unknown) => e instanceof JiraError && (e.status === 429 || (e.outcome === 'RETRY' && e.status === 503));
 
 export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> {
@@ -114,6 +119,9 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
   // A waiting job is alive: stamp its heartbeat so the janitor does not start a second wake-up chain beside this one
   // (it revives only jobs whose heartbeat went stale, i.e. whose chain was really lost).
   if (blocking.length) {
+    // Behind a pause nothing moves until someone resumes: no 15 s self-poke for days; the janitor's pass (which
+    // revives a job whose heartbeat went stale) is then its only wake-up, so there is still exactly one chain.
+    if (blocking.every((j) => j.pausedBy)) return { outcome: 'WAIT_ORDER', processed };
     await store.updateJob(jobId, { heartbeatMs: now() });
     await deps.push({ jobId }, ORDER_RETRY_SEC);
     return { outcome: 'WAIT_ORDER', processed, delaySec: ORDER_RETRY_SEC };
@@ -238,6 +246,13 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
     return { outcome: 'WAIT_UNKNOWN', processed, delaySec };
   } catch (e) {
     if (e instanceof LostLease) return { outcome: 'LOST_LEASE', processed };
+    if (e instanceof Blocked || (e instanceof JiraError && e.outcome === 'FATAL')) {
+      const why = e instanceof JiraError ? `${e.message}: ${JSON.stringify(e.body ?? '').slice(0, 400)}` : e.message;
+      await store.updateJob(jobId, { status: 'PAUSED', pausedBy: 'floodgate' });
+      await store.audit({ atMs: now(), actor: 'floodgate', action: 'JOB_BLOCKED', stormId: job!.stormId, detail: why.slice(0, 500) });
+      await release();
+      return { outcome: 'BLOCKED', processed };
+    }
     if (e instanceof Backoff) {
       await store.updateJob(jobId, { status: 'PAUSED', resumeAtMs: now() + e.sec * 1000 });
       await release();
@@ -302,7 +317,7 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
       return null;
     }
     if (waitUntil !== null && waitUntil > now()) return Math.ceil((waitUntil - now()) / 1000);
-    if (!cfg.parentIssueTypeId) throw new Error('No issue type is mapped for the internal parent: run the onboarding checks');
+    if (!cfg.parentIssueTypeId) throw new Blocked('No issue type is mapped for the internal parent: run the onboarding checks, then Resume');
     const n = job!.nTotal;
     await guard();
     try {
@@ -326,13 +341,16 @@ export async function runJob(deps: ExecDeps, jobId: string): Promise<RunResult> 
   /** CASCADE prelude: the parent is Done (the lead may have resolved it in Jira or via Resolve), children selected. */
   async function closeParentAndSelectChildren(): Promise<number | null> {
     const s = (await store.getStorm(job!.stormId))!;
-    if (!s.parentKey) throw new Error('This storm has no parent yet: nothing to close');
+    if (!s.parentKey) throw new Blocked('This storm has no parent yet: nothing to close');
     const p = await readRetry(() => jira.getIssue(s.parentKey!));
     if (p.statusCategory !== 'done') {
+      // Children are selected only once the parent is done, so rows here mean a PERSON reopened the parent after the
+      // close was approved: never close it again over them.
+      if ((await store.items(jobId)).length > 0) throw new Blocked(`${s.parentKey} was reopened after the close was approved: resolve it again, then Resume`);
       if (waitUntil !== null && waitUntil > now()) return Math.ceil((waitUntil - now()) / 1000);
       const ts = await readRetry(() => jira.getTransitions(s.parentKey!));
       const t = pickDone(ts, cfg);
-      if (!t) throw new Error(`The parent ${s.parentKey} has no transition into Done`);
+      if (!t) throw new Blocked(`${s.parentKey} has no transition into Done that Floodgate can take: resolve it in Jira, then Resume`);
       await guard();
       try {
         await jira.transition(s.parentKey, t.id, t.fields);

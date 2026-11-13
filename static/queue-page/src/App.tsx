@@ -27,6 +27,7 @@ interface JobView {
   jobId: string;
   kind: 'FOLD' | 'CASCADE';
   status: string;
+  pausedBy?: string | null;
   proposedBy: string | null;
   approvedBy: string | null;
   total: number;
@@ -639,6 +640,11 @@ function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title
       </ol>
       {canAct && !j.terminal && (
         <div className="actions">
+          {j.pausedBy === 'floodgate' && (
+            <span className="fg-alert" role="status">
+              Stopped: Floodgate needs something it cannot fix itself. The reason is in this storm&apos;s history; fix it, then Resume.
+            </span>
+          )}
           {j.status === 'PAUSED' ? <button onClick={() => control('resume')}>Resume</button> : <button onClick={() => control('pause')}>Pause</button>}
           <button className="subtle" onClick={() => control('cancel')}>
             Cancel the rest

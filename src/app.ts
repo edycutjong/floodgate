@@ -11,7 +11,7 @@ import { evaluateService, stormConfigOf } from './flow/detect';
 import { computePreview, foldFromSnapshot, type PreviewResult } from './flow/preview';
 import { approveFold, cancelRemaining, pauseJob, resumeJob, retryFailed, type ApproveInput } from './flow/approve';
 import { dismissCascade, dismissStorm, onParentUpdated, resolveIncident } from './flow/cascade';
-import { draftReplyFacts, explainRefusalText, proposalFor, proposeFold, weakestFoldsText, type ProposalView } from './flow/agent';
+import { draftReplyFacts, explainRefusalText, proposalFor, proposalTime, proposeFold, weakestFoldsText, type ProposalView } from './flow/agent';
 import { getHistory, getReport } from './flow/report';
 import { threshold } from './core/storm';
 import { runSeed, retrySeed, seedView, startRemoval, startSeed, type SeedEvent as SeederEvent, type SeedPort } from './flow/seeder';
@@ -206,6 +206,8 @@ export const jobView = (j: Job) => ({
   jobId: j.jobId,
   kind: j.kind,
   status: j.status,
+  /** 'floodgate' = parked on a cause Floodgate cannot fix itself (reason in the storm history). */
+  pausedBy: j.pausedBy,
   proposedBy: j.proposedBy,
   approvedBy: j.approvedBy,
   total: j.nTotal,
@@ -392,14 +394,29 @@ export function runFoldJob(deps: AppDeps, jobId: string): Promise<RunResult> {
 export async function janitor(deps: AppDeps): Promise<string[]> {
   const now = deps.now();
   const revived: string[] = [];
+  // Backstop: a job that ended without approval (superseded, dismissed) never wrote anything; its claims are garbage.
+  for (const id of await deps.store.orphanClaimJobs()) await deps.store.unclaimJob(id);
   // An approval killed mid-way (resolver timeout) never reached its own cleanup: retire its row, free its claims.
   // Claims first, then the status: the scan selects PROPOSED rows only, so a crash between the two must leave the row
   // PROPOSED (found again next time; unclaimJob is idempotent), never SUPERSEDED with its claims still held. Ten minutes
   // stale, the approval cannot still be running (a resolver lives 25 s).
+  const retiredIn = new Set<string>();
   for (const j of await deps.store.staleApprovals(now - STALE_APPROVAL_MS)) {
     await deps.store.unclaimJob(j.jobId);
+    retiredIn.add(j.stormId);
     if (await deps.store.updateJob(j.jobId, { status: 'SUPERSEDED', fingerprint: `void|${j.jobId}` }, ['PROPOSED']))
       await deps.store.audit({ atMs: now, actor: 'floodgate', action: 'APPROVAL_ABANDONED', stormId: j.stormId, detail: 'an approval that never finished was cleared; its requests can be folded again' });
+  }
+  // An approval killed right after it accepted a Rovo proposal left that proposal ACCEPTED with nothing behind it (the
+  // attempt row does not name the proposal). In a storm where a dead approval was just cleared: a proposal no approved
+  // fold has followed, and no approval is still in flight, is open again. Reopening only lets a lead approve it again.
+  for (const stormId of retiredIn) {
+    const jobs = await deps.store.jobsForStorm(stormId);
+    if (jobs.some((j) => j.kind === 'FOLD' && j.proposedBy === 'ui' && j.status === 'PROPOSED')) continue;
+    for (const p of jobs.filter((j) => j.kind === 'FOLD' && j.proposedBy === 'rovo' && j.status === 'ACCEPTED')) {
+      const t = proposalTime(p.jobId) ?? 0;
+      if (!jobs.some((j) => j.kind === 'FOLD' && j.approvedBy && (j.approvedMs ?? 0) >= t)) await deps.store.updateJob(p.jobId, { status: 'PROPOSED' }, ['ACCEPTED']);
+    }
   }
   for (const j of await deps.store.liveJobs()) {
     // A lead's pause waits for the lead. An automatic pause (429 backoff) is revived once its resume time has passed,

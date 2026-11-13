@@ -367,6 +367,13 @@ export class SqlStore implements Store {
   async unclaimJob(jobId: string) {
     await this.db.update(`DELETE FROM folded_request WHERE job_id = ?`, [jobId]);
   }
+  async orphanClaimJobs() {
+    const r = await this.db.query<Row>(
+      `SELECT DISTINCT f.job_id FROM folded_request f JOIN fold_job j ON j.job_id = f.job_id
+       WHERE j.approved_by IS NULL AND j.status IN ('SUPERSEDED', 'DISMISSED')`,
+    );
+    return r.map((x) => s(x.job_id));
+  }
   async liveJobs() {
     const r = await this.db.query(`SELECT * FROM fold_job WHERE status IN ('APPROVED', 'RUNNING', 'PAUSED')`);
     return r.map((x) => fromRow<Job>(x, JOB_COLS));

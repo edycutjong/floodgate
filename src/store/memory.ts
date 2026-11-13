@@ -187,6 +187,13 @@ export class MemoryStore implements Store {
   async unclaimJob(jobId: string) {
     for (const [k, v] of this.claims) if (v === jobId) this.claims.delete(k);
   }
+  async orphanClaimJobs() {
+    const ids = new Set(this.claims.values());
+    return [...ids].filter((id) => {
+      const j = this.jobs.get(id);
+      return j !== undefined && j.approvedBy === null && (j.status === 'SUPERSEDED' || j.status === 'DISMISSED');
+    });
+  }
   async liveJobs() {
     return [...this.jobs.values()].filter((j) => ['APPROVED', 'RUNNING', 'PAUSED'].includes(j.status)).map(clone);
   }

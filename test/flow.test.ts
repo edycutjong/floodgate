@@ -194,6 +194,13 @@ describe('preview and Approve', () => {
     expect((await h.store.getJob(again.jobId))!.status).toBe('DONE');
   });
 
+  it('only a Rovo proposal can be accepted: another lead\'s in-flight approval row is refused and left alone', async () => {
+    const { h, storm, p } = await stormWithDecoys();
+    await h.store.insertJob({ jobId: 'ui-1', stormId: storm.stormId, kind: 'FOLD', fingerprint: 'ui-1', status: 'PROPOSED', proposedBy: 'ui', approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: h.clock.now, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null });
+    await expect(approveFold(h.deps, { previewId: p.previewId, sFold: p.sFold, keySetHash: p.keySetHash, replyCanonical: REPLY, proposalJobId: 'ui-1', accountId: 'lead-1' })).rejects.toThrow(/not a Floodgate agent proposal/);
+    expect((await h.store.getJob('ui-1'))!.status).toBe('PROPOSED');
+  });
+
   it('a failed job insert decides nothing: the proposal stays open for the next Approve', async () => {
     const { h, storm, p } = await stormWithDecoys();
     const proposal = { jobId: 'prop-2', stormId: storm.stormId, kind: 'FOLD' as const, fingerprint: 'rovo-2', status: 'PROPOSED' as const, proposedBy: 'rovo' as const, approvedBy: null, approvedMs: null, replyCanonical: REPLY, heartbeatMs: null, pausedBy: null, startedMs: null, finishedMs: null, nTotal: 0, nDone: 0, nSkipped: 0, nFailed: 0, resumeAtMs: null, previewId: p.previewId, cascadeGuard: null };

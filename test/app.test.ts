@@ -220,6 +220,19 @@ describe('janitor and settings', () => {
     expect((await h.store.getJob('j-killed'))!.status).toBe('SUPERSEDED');
   });
 
+  it('a Rovo proposal stranded ACCEPTED by an approval killed after its CAS is opened again when that approval is cleared', async () => {
+    const h = await harness();
+    const { deps } = world(h);
+    await h.store.insertStorm(storm({ stormId: 'st-1' }));
+    const t = h.clock.now - 20 * 60_000;
+    const pid = `rovo-${t.toString(36).padStart(10, '0')}-abcdefabcdef`;
+    await h.store.insertJob(job({ jobId: pid, status: 'ACCEPTED', proposedBy: 'rovo', fingerprint: 'p' }));
+    await h.store.insertJob(job({ jobId: 'j-dead', status: 'PROPOSED', proposedBy: 'ui', heartbeatMs: h.clock.now - 15 * 60_000, fingerprint: 'd' }));
+    await app.janitor(deps);
+    expect((await h.store.getJob('j-dead'))!.status).toBe('SUPERSEDED');
+    expect((await h.store.getJob(pid))!.status).toBe('PROPOSED');
+  });
+
   it('settings: thresholds below the validated floor, k < 2 and N_min < 5 are rejected; minutes per request is editable (D7)', async () => {
     const h = await harness();
     const cfg = h.cfg;

@@ -286,6 +286,8 @@ export interface Store {
   staleApprovals(beforeMs: number): Promise<Job[]>;
   /** Releases every claim a job holds (its items may never have been written). */
   unclaimJob(jobId: string): Promise<void>;
+  /** Jobs that ended unapproved (SUPERSEDED / DISMISSED, approved_by null) but still hold claims. */
+  orphanClaimJobs(): Promise<string[]>;
   updateItem(jobId: string, issueKey: string, patch: Partial<Item>): Promise<void>;
   /** Conditional item update; true if the row matched with its step in `whereSteps`. */
   updateItemIf(jobId: string, issueKey: string, patch: Partial<Item>, whereSteps: readonly ItemStep[]): Promise<boolean>;
