@@ -67,8 +67,29 @@ export interface ServiceDeskRequest {
 export interface Transition {
   id: string;
   name: string;
+  toStatusId: string;
   toStatusCategory: string;
   requiredFields: string[];
+}
+
+export interface RawUser {
+  accountId?: string;
+  accountType?: string;
+  displayName?: string;
+}
+
+export interface RawComment {
+  id: string;
+  body: unknown;
+  created: string;
+  author?: RawUser;
+  jsdPublic?: boolean;
+}
+
+export interface RawHistory {
+  created: string;
+  author?: RawUser;
+  items: { field: string; fieldId?: string; from: string | null; to: string | null }[];
 }
 
 export class JiraClient {
@@ -164,13 +185,14 @@ export class JiraClient {
   }
 
   async getTransitions(issueKey: string): Promise<Transition[]> {
-    const r = await this.call<{ transitions: { id: string; name: string; to: { statusCategory: { key: string } }; fields?: Record<string, { required: boolean }> }[] }>(
+    const r = await this.call<{ transitions: { id: string; name: string; to: { id?: string; statusCategory: { key: string } }; fields?: Record<string, { required: boolean }> }[] }>(
       'GET',
       p`/rest/api/3/issue/${issueKey}/transitions?expand=transitions.fields`,
     );
     return r.transitions.map((t) => ({
       id: t.id,
       name: t.name,
+      toStatusId: String(t.to.id ?? ''),
       toStatusCategory: t.to.statusCategory.key,
       requiredFields: Object.entries(t.fields ?? {})
         .filter(([, f]) => f.required)
@@ -225,6 +247,41 @@ export class JiraClient {
   async getOrganizationIds(issueKey: string, orgFieldId: string): Promise<string[]> {
     const r = await this.call<{ fields: Record<string, { id: number | string }[] | null> }>('GET', p`/rest/api/3/issue/${issueKey}?fields=${orgFieldId}`);
     return (r.fields[orgFieldId] ?? []).map((o) => String(o.id));
+  }
+
+  /** Internal note on a request (agents only, never on the portal). */
+  async addInternalComment(issueKey: string, body: string) {
+    return this.call<{ id: string; public: boolean }>('POST', p`/rest/servicedeskapi/request/${issueKey}/comment`, { body, public: false });
+  }
+
+  /** Every comment on an issue (platform API: carries author.accountType and jsdPublic), paged until exhausted. */
+  async issueComments(issueKey: string): Promise<RawComment[]> {
+    const out: RawComment[] = [];
+    for (let startAt = 0; ; ) {
+      const r = await this.call<{ comments: RawComment[]; total: number; maxResults: number }>(
+        'GET',
+        p`/rest/api/3/issue/${issueKey}/comment?startAt=${startAt}&maxResults=100&orderBy=created`,
+      );
+      out.push(...(r.comments ?? []));
+      startAt += (r.comments ?? []).length;
+      if (!r.comments?.length || startAt >= r.total) return out;
+    }
+  }
+
+  /** Issue changelog, paged until isLast. */
+  async changelog(issueKey: string): Promise<RawHistory[]> {
+    const out: RawHistory[] = [];
+    for (let startAt = 0; ; ) {
+      const r = await this.call<{ values: RawHistory[]; isLast?: boolean }>('GET', p`/rest/api/3/issue/${issueKey}/changelog?startAt=${startAt}&maxResults=100`);
+      out.push(...(r.values ?? []));
+      startAt += (r.values ?? []).length;
+      if (r.isLast !== false || !r.values?.length) return out;
+    }
+  }
+
+  /** All fields with their schema (the request-type and organizations fields are site-specific custom fields). */
+  async listFields() {
+    return this.call<{ id: string; name: string; schema?: { custom?: string } }[]>('GET', p`/rest/api/3/field`);
   }
 
   /** Authorization: never trust context or inputs; ask Jira what the viewer may do. */

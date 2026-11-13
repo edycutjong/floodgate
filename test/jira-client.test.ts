@@ -91,7 +91,7 @@ describe('JiraClient', () => {
     const { t } = fake(() =>
       ok({ transitions: [{ id: '5', name: 'Resolve', to: { statusCategory: { key: 'done' } }, fields: { resolution: { required: true }, comment: { required: false } } }] }),
     );
-    expect(await new JiraClient(t).getTransitions('SUP-1')).toEqual([{ id: '5', name: 'Resolve', toStatusCategory: 'done', requiredFields: ['resolution'] }]);
+    expect(await new JiraClient(t).getTransitions('SUP-1')).toEqual([{ id: '5', name: 'Resolve', toStatusId: '', toStatusCategory: 'done', requiredFields: ['resolution'] }]);
   });
 
   it('a 5xx on a write is UNKNOWN (re-read before retry), a 429 is RETRY with Retry-After', async () => {
