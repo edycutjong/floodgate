@@ -40,7 +40,7 @@ describe('deterministic gate', () => {
   it('t0 is inclusive', () => expect(gateCheck({ ...base, createdMs: 500 }, g)).toBeNull());
   it('chips carry the reason a human can check', () => {
     const ctx = { serviceName: (id: string) => (id === 'billing' ? 'Billing' : id), formatTime: () => '13:52' };
-    expect(gateChip('SERVICE', { ...base, service: 'billing' }, ctx, 500)).toBe("Service: Billing, not in this storm's services");
+    expect(gateChip('SERVICE', { ...base, service: 'billing' }, ctx, 500)).toBe("Filed under Billing, not this storm's request type");
     expect(gateChip('BEFORE_STORM', base, ctx, 500)).toBe('Opened before the storm began (13:52)');
     expect(gateChip('LINKED', { ...base, linkedTo: 'SUP-120' }, ctx, 500)).toBe('Already linked to SUP-120');
   });

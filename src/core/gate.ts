@@ -40,7 +40,7 @@ export interface ChipContext {
 export function gateChip(code: RefusalCode, r: Req, ctx: ChipContext, t0: number): string {
   switch (code) {
     case 'SERVICE':
-      return `Service: ${ctx.serviceName(r.service)}, not in this storm's services`;
+      return `Filed under ${ctx.serviceName(r.service)}, not this storm's request type`;
     case 'BEFORE_STORM':
       return `Opened before the storm began (${ctx.formatTime(t0)})`;
     case 'CLOSED':

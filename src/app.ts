@@ -159,6 +159,25 @@ export async function reconcile(deps: AppDeps, projectId: string): Promise<{ see
 
 // ------------------------------------------------------------------ queue page
 
+/** Request-type names per project, cached per warm instance for 10 min: the gauges, the banner and the refusal stamps
+ *  show the desk's own names ("Login & SSO"), not ids. Never fails the caller: on any error the page shows the ids. */
+const NAMES_TTL_MS = 10 * 60_000;
+const typeNames = new Map<string, { atMs: number; names: Record<string, string> }>();
+export async function serviceNames(deps: AppDeps, projectId: string): Promise<Record<string, string>> {
+  const hit = typeNames.get(projectId);
+  if (hit && Math.abs(deps.now() - hit.atMs) < NAMES_TTL_MS) return hit.names;
+  if (!deps.jsm) return hit?.names ?? {};
+  try {
+    const sd = await deps.jsm.serviceDeskIdForProject(projectId);
+    const names: Record<string, string> = {};
+    for (const t of sd ? await deps.jsm.requestTypes(sd) : []) names[t.id] = t.name;
+    typeNames.set(projectId, { atMs: deps.now(), names });
+    return names;
+  } catch {
+    return hit?.names ?? {};
+  }
+}
+
 export interface Gauge {
   serviceKey: string;
   count: number;
@@ -202,6 +221,7 @@ export async function getState(deps: AppDeps, v: Viewer) {
     lastReconcileAt: cfg.lastReconcileAt,
     reconciling,
     seed: await seedView(deps.store, v.projectId),
+    serviceNames: await serviceNames(deps, v.projectId),
     at: now,
   };
 }
@@ -229,7 +249,9 @@ export async function getPreview(deps: AppDeps, v: Viewer, input: { stormId?: un
   const storm = await stormIn(deps.store, v, input.stormId);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   const extra = Array.isArray(input.serviceSet) ? input.serviceSet.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
-  return { ...(await computePreview(deps, storm, cfg, extra)), proposal: await proposalFor(deps.store, storm.stormId) };
+  const names = await serviceNames(deps, v.projectId);
+  const name = (id: string) => names[id] ?? `request type ${id}`;
+  return { ...(await computePreview(deps, storm, cfg, extra, name)), proposal: await proposalFor(deps.store, storm.stormId) };
 }
 
 /** The lead's call on one Rovo-suggested exclusion (the UI toggles the row's Exclude to match). */

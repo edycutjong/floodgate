@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as app from '../src/app';
 import type { AppDeps, Permission, SeedEvent, Viewer } from '../src/app';
 import { harness, T0, type Harness } from './support/harness';
+import { FakeJsm } from './support/fake-jsm';
 import { job, storm } from './support/builders';
 
 const SUMMARIES = ['SSO sign-in fails with AUTH-502', 'Cannot log in, SSO error AUTH-502', 'SSO login broken AUTH-502 since this morning'];
@@ -244,5 +245,20 @@ describe('janitor and settings', () => {
     const { deps, viewer } = world(h);
     expect((await app.saveSettings(deps, viewer(), { minutesPerRequest: 8 })).minutesPerRequest).toBe(8);
     expect((await h.store.getConfig('10000'))!.minutesPerRequest).toBe(8);
+  });
+});
+
+describe('request-type names', () => {
+  it('the page shows the desk\'s request-type names; a failed lookup leaves ids and the page still loads', async () => {
+    const h = await harness();
+    const { deps, viewer } = world(h);
+    const jsm = new FakeJsm(h.jira);
+    jsm.inject('requestTypes', '5xx');
+    expect((await app.getState({ ...deps, jsm }, viewer())).serviceNames).toEqual({});
+    const named = await app.getState({ ...deps, jsm }, viewer());
+    expect(named.serviceNames['1']).toBe('Login & SSO');
+    const lookups = jsm.calls.filter((c) => c.op === 'requestTypes').length;
+    expect(await app.serviceNames({ ...deps, jsm }, '10000')).toBe(named.serviceNames);
+    expect(jsm.calls.filter((c) => c.op === 'requestTypes').length).toBe(lookups); // cached per warm instance
   });
 });
