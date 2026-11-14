@@ -117,6 +117,7 @@ h1 em { font-style: normal; color: var(--approve); }
 
 /* receipts */
 .steps { list-style: none; padding: 0; margin: 28px 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.try-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 6px 0 0; font-size: 15px; color: var(--muted); }
 .steps li { border-top: 3px solid var(--ink); padding-top: 16px; }
 .steps b { display: block; font: 700 44px/1 var(--font-display); color: var(--approve); font-variant-numeric: tabular-nums; }
 .steps h3 { font: 700 26px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .01em; margin: 8px 0 6px; }
@@ -143,7 +144,9 @@ h2 { font: 700 clamp(36px, 4.4vw, 56px)/1 var(--font-display); text-transform: u
 .term { margin: 28px 0 0; background: #0E1B33; color: #DCE6F5; border-radius: 4px; overflow: hidden; }
 .term .bar { display: flex; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,.1); font: 500 14px/1.3 var(--font-data); color: #9FB3D1; }
 .term .bar b { color: #fff; font-weight: 600; }
-.term ol { list-style: none; margin: 0; padding: 14px 18px 6px; font: 500 13px/1.7 var(--font-data); overflow-x: auto; }
+.term ol { list-style: none; margin: 0; padding: 14px 18px 6px; font: 500 13px/1.7 var(--font-data); overflow: auto; max-height: 352px; scrollbar-color: #4A5F82 transparent; }
+.term .more { padding: 0 18px 4px; font: 500 12.5px/1.4 var(--font-data); color: #9FB3D1; }
+@media (max-width: 600px) { .term .bar { flex-direction: column; align-items: flex-start; gap: 6px; } .term .bar b { white-space: nowrap; } }
 .term li { white-space: pre; }
 .term li .pr { color: #fff; }
 .term .cut { color: #6F84A6; }
@@ -264,14 +267,13 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
 </div></section>
 
 <section class="s wrap" id="try">
-  <p class="label">Try it</p>
   <h2>Three steps on your own site.</h2>
   <ol class="steps">
     <li><b>1</b><h3>Install</h3><p>Install it on a Jira Service Management site. The installation link is added after the production deploy; the judge script has the steps.</p></li>
     <li><b>2</b><h3>Open the queue page</h3><p>Open Floodgate from a service project’s queues. Six first-run checks look at your request types, link type, parent issue type, transitions, permissions and reply author.</p></li>
     <li><b>3</b><h3>Seed a demo storm</h3><p>Press “Seed a demo storm”: 3 demo organizations, 56 demo customers, a normal day, then the storm. Review it, approve, and watch it fold.</p></li>
   </ol>
-  <p class="cap">The judge test script, with what to check at each step: <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">DEMO.md</a>. No Jira site? <code>npm run preview</code> runs the same queue page locally.</p>
+  <p class="try-cta"><a class="btn" href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Open the judge test script</a><span>What to check at each step. No Jira site? <code>npm run preview</code> runs the same queue page locally.</span></p>
 </section>
 
 <section class="s wrap" id="review">
@@ -309,6 +311,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
 <li><span class="pr">B c=10 types=5 bg200</span> detect +16.6s t0 0.4s U=192 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
 <li><span class="pr">B c=10 types=3 bg24</span> detect +16.6s t0 0.4s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
 <li><span class="pr">B c=10 types=2 bg24</span> detect +16.6s t0 0.4s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li></ol>
+    <p class="more">24 runs; the panel scrolls.</p>
     <p class="pass"><i>PASS:</i> 0 false folds in every run; recall &gt;= 90% on every coded run; no member refused BEFORE_STORM.</p>
   </div>
   <p class="cap">All 24 runs, in order, each cut after <code>FF=0</code> (false folds). <code>nocode</code> runs strip the error code (AUTH-502 / 502) from every request’s text: recall drops to 80.6&nbsp;% (seed A) and 65.3&nbsp;% (seed B), false folds stay at 0. <code>detect</code> and <code>t0</code> are seconds on the fixture’s own clock, not measured latency.</p>
@@ -322,7 +325,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
     <article class="card c2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 20v-8h8v8M12 12v8"/></svg><h3>A gate that never bends</h3><p>Same request type (or one the lead ticks), inside the storm window, still open, not already linked, not opted out, raised by a customer. Nothing outside it can be folded.</p><span class="chip">src/core/gate.ts</span></article>
     <article class="card c3"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10h10M7 14h6"/></svg><h3>The score can only refuse</h3><p>Similarity works inside the gate. It splits or refuses; it never adds. Every refusal carries its reason.</p><span class="chip">s_fold 0.22</span></article>
     <article class="card c4"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 15a1.5 1.5 0 0 1 2.4-1.8L8 15"/></svg><h3>Rovo proposes, you approve</h3><p>The Floodgate agent answers “is there a storm?”, explains a refusal, drafts the reply and can store a proposal that only removes requests. Approve stays a button on the queue page.</p><span class="chip">rovo:agent · 5 actions</span></article>
-    <article class="card c5"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg><h3>A fold that survives retries</h3><p>An idempotent async job links each request “is caused by” one internal incident, posts the reply on the customer’s own request, and, once the incident is resolved and a lead approves again, closes each request still linked that no agent has touched since; the rest are left open.</p><span class="chip">Forge Async Events</span></article>
+    <article class="card c5"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg><h3>A fold that survives retries</h3><p>An idempotent async job links each request “is caused by” one internal incident, posts the reply on the customer’s own request, and, once the incident is resolved and a lead approves again, posts the fix note on each request still linked and closes it. If the customer wrote back, the note goes out and the request stays open; one an agent has touched since is skipped.</p><span class="chip">Forge Async Events</span></article>
   </div>
 </section>
 
@@ -348,7 +351,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
   <p class="label">Questions a judge would ask</p>
   <h2>FAQ</h2>
   <div class="faq">
-    <details><summary>Does Floodgate merge tickets?</summary><p>No. Every request stays its own ticket. Floodgate links it to one internal incident (“is caused by”), answers it on the customer’s own request, and closes it when the incident is resolved, with the fix note and after a second approval, unless an agent reopened it, unlinked it or opted it out in the meantime.</p></details>
+    <details><summary>Does Floodgate merge tickets?</summary><p>No. Every request stays its own ticket. Floodgate links it to one internal incident (“is caused by”), answers it on the customer’s own request, and closes it when the incident is resolved, with the fix note and after a second approval. It skips a request an agent reopened, unlinked or opted out; if the customer has written back, it posts the fix note and leaves the request open.</p></details>
     <details><summary>What stops it folding the wrong request?</summary><p>Four things, in order: the gate’s fixed rules, a scorer that can only refuse, a review that shows every refusal with its reason, and nothing happens until a lead presses Approve. On two seeded fixtures the decoy-storm simulation folded 0 decoys in 24 runs.</p></details>
     <details><summary>Does the Rovo agent act on its own?</summary><p>No. It reads the storm, explains refusals, drafts the reply and can store a proposal that removes requests, never adds them. The proposal appears on the queue page; a person approves it there.</p></details>
     <details><summary>Can one company see another company’s reply?</summary><p>No. Replies are posted on each customer’s own request, and a reply written for one organization goes only to that organization’s requests.</p></details>
