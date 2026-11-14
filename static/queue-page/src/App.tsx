@@ -508,6 +508,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   if (!p || !view) return <p className="muted" role="status">Reading the storm window and scoring every request…</p>;
   const others = gauges.filter((g) => g.serviceKey !== storm.serviceKey);
   const refusedN = view.gate.length + view.scored.length + view.mine.length;
+  const codeOnlyN = view.scored.filter((r) => r.codeOnly).length;
   const weakest = [...view.fold].sort((a, b) => a.score - b.score || compareKeys(a.key, b.key)).slice(0, WEAKEST);
   const firstOrg = view.byOrg.keys().next().value as string | undefined;
   const canApprove = reply.trim().length > 0 && view.fold.length > 0;
@@ -554,7 +555,8 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
         </label>
       </div>
       <p className="muted review-sum">
-        {plural(view.fold.length + refusedN, 'request')} reviewed: the gate refused {view.gate.length}, the similarity score refused {view.scored.length} below {s.toFixed(2)}
+        {plural(view.fold.length + refusedN, 'request')} reviewed: the gate refused {view.gate.length}, the similarity score refused {view.scored.length}{' '}
+        {codeOnlyN ? `(${view.scored.length - codeOnlyN} below ${s.toFixed(2)}, ${codeOnlyN} matching only on an error code)` : `below ${s.toFixed(2)}`}
         {view.mine.length ? `, you excluded ${view.mine.length}` : ''}.
       </p>
       {p.proposal && (
@@ -738,7 +740,7 @@ function RefusedGroups({ rows, t0Ms, threshold }: { rows: Row[]; t0Ms: number; t
     groups.set(code, [...(groups.get(code) ?? []), r]);
   }
   const label = (code: string) =>
-    code === 'BEFORE_STORM' ? `${REASON[code]} (${hhmm(t0Ms)})` : code === 'NOT_SIMILAR' && threshold !== undefined ? `${REASON[code]} (below ${threshold.toFixed(2)})` : (REASON[code] ?? code);
+    code === 'BEFORE_STORM' ? `${REASON[code]} (${hhmm(t0Ms)})` : code === 'NOT_SIMILAR' && threshold !== undefined ? `${REASON[code]} (below ${threshold.toFixed(2)}${rows.some((r) => r.codeOnly) ? ' or code-only match' : ''})` : (REASON[code] ?? code);
   // A request's own stamp: the server's chip, except times, which read in the viewer's own clock like the rest of the page.
   const stamp = (r: Row) => (r.code === 'BEFORE_STORM' ? label('BEFORE_STORM') : (r.chip ?? r.code ?? ''));
   return (
