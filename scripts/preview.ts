@@ -122,6 +122,8 @@ async function main() {
         fold: fold.length,
         refused: pv.rows.length - fold.length,
         byReason,
+        // NOT_SIMILAR rows refused by the code-only guard (they share only an error code), whatever their score
+        codeOnly: pv.rows.filter((r) => r.code === 'NOT_SIMILAR' && r.codeOnly).length,
         organizations: new Set(fold.flatMap((r) => r.orgIds)).size,
         sFold: pv.sFold,
         lowestScores: [...fold].sort((a, b) => a.score - b.score).slice(0, 5).map((r) => ({ key: r.key, summary: r.summary, score: Number(r.score.toFixed(2)), matched: r.matched.slice(0, 5) })),
