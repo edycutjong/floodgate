@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floodgate · storm triage for Jira Service Management</title>
-<meta name="description" content="A Forge app for Jira Service Management. When an outage floods the queue, Floodgate folds the true duplicates under one internal incident after a person approves, answers each customer on their own request, and refuses look-alikes with the reason.">
+<meta name="description" content="A Forge app for Jira Service Management: when an outage floods the queue, Floodgate folds the true duplicates under one incident once a person approves.">
+<meta name="author" content="Edy Cu">
 <meta property="og:title" content="Floodgate · your queue floods, Floodgate answers the storm once you approve">
-<meta property="og:description" content="Storm triage for Jira Service Management, built on Atlassian Forge. 0 false folds in 24 decoy-storm simulations on the demo fixture.">
+<meta property="og:description" content="Storm triage for Jira Service Management on Atlassian Forge. 0 false folds in 24 decoy-storm simulations on the demo fixture.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Floodgate">
 <meta property="og:url" content="https://edycutjong.github.io/floodgate/">
@@ -40,11 +41,15 @@
   --ease: cubic-bezier(.16, 1, .3, 1);
 }
 * { box-sizing: border-box; }
-html { overflow-x: clip; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { overflow-x: clip; scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 18px/1.6 var(--font-body); }
 ::selection { background: rgba(56, 139, 255, .25); }
 a { color: var(--approve); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--approve); outline-offset: 3px; border-radius: 2px; }
+:where(a:not(.btn, .plate)) { transition: color .15s, text-decoration-color .15s; }
+:where(a:not(.btn, .plate)):hover { color: #0055CC; text-decoration-thickness: 2px; }
+a.plate { transition: background-color .15s, box-shadow .15s; }
+a.plate:hover { background: var(--approve); box-shadow: inset 0 0 0 2px var(--approve), inset 0 0 0 3.5px #fff; }
 code, .mono { font: 500 .82em/1.5 var(--font-data); }
 .wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
 .plate { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; font: 700 16px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3.5px #fff; border-radius: 2px; white-space: nowrap; }
@@ -58,7 +63,7 @@ code, .mono { font: 500 .82em/1.5 var(--font-data); }
 .top .mark { text-decoration: none; font-size: 18px; }
 .top nav { margin-left: auto; display: flex; gap: 24px; font-size: 16px; }
 .top nav a { color: var(--muted); text-decoration: none; }
-.top nav a:hover { color: var(--ink); }
+.top nav a:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 /* hero */
 .hero { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 56px; align-items: center; padding: 56px 0 72px; }
@@ -67,7 +72,8 @@ h1 em { font-style: normal; color: var(--approve); }
 .sub { font-size: 19px; max-width: 34em; color: #2C3E5D; margin: 0; }
 .sub b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 22px; }
-.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: 3px; font: 600 17px/1 var(--font-body); color: var(--ink); text-decoration: none; background: #fff; transition: background-color .15s, color .15s, border-color .15s; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: 3px; font: 600 17px/1 var(--font-body); color: var(--ink); text-decoration: none; background: #fff; transition: background-color .15s, color .15s, border-color .15s, transform .1s; cursor: pointer; }
+.btn:active { transform: translateY(1px) scale(.99); }
 .btn:hover { background: var(--sunken); }
 .btn.primary { background: var(--approve); border-color: var(--approve); color: #fff; }
 .btn.primary:hover { background: #0055CC; border-color: #0055CC; }
@@ -160,7 +166,9 @@ h2 { font: 700 clamp(36px, 4.4vw, 56px)/1 var(--font-display); text-transform: u
 .faq { max-width: 860px; }
 .faq details { border-bottom: 1px solid var(--rule); }
 .faq details:first-of-type { border-top: 1px solid var(--rule); }
-.faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; position: relative; font: 600 19px/1.35 var(--font-body); }
+.faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; position: relative; font: 600 19px/1.35 var(--font-body); transition: color .15s; }
+.faq summary:hover { color: var(--approve); }
+.faq summary:hover::after { border-color: var(--approve); }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: ""; position: absolute; right: 8px; top: 27px; width: 9px; height: 9px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg); transition: transform .2s var(--ease); }
 .faq details[open] summary::after { transform: rotate(225deg); top: 31px; }
@@ -200,6 +208,8 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .pool, .staff .water, .readout, .wall > .plate.storm { transition: none !important; animation: none !important; }
+  .btn, a, .faq summary, .faq summary::after { transition: none !important; }
+  .btn:active { transform: none; }
 }
 @media print { .top { position: static; } .armed .pool, .armed .staff .water { height: auto; } }
 </style>
@@ -218,7 +228,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
     <div class="cta">
       <a class="btn primary" href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Install &amp; judge test script</a>
       <a class="btn" href="https://github.com/edycutjong/floodgate">Source on GitHub</a>
-      <button class="btn copy" type="button" data-copy="npm run preview" aria-label="Copy the command npm run preview">npm run preview <span>Copy</span></button>
+      <button class="btn copy" type="button" data-copy="npm run preview" title="Copy the command">npm run preview <span aria-live="polite">Copy</span></button>
     </div>
     <ul class="proof"><li>Runs on Forge, no external hosting</li><li>A person approves every fold</li><li>Replies never cross organizations</li></ul>
   </div>
