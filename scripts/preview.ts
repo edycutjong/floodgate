@@ -11,6 +11,7 @@
  *   PREVIEW_PORT=4320 npm run preview
  *   npm run preview -- --snapshot evidence/preview-snapshot.json   # write what the review shows, then exit
  *   POST /__preview/agent {"name":"propose-fold","input":{…}}   # run an agent action the way Rovo would (not Rovo chat)
+ *   POST /__preview/touch {"customerReply":"SUP-…","agentNote":"SUP-…"}  # a customer writes back / an agent adds a note
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -209,6 +210,15 @@ async function main() {
         if (!AGENT_ACTIONS.includes(name as AgentName)) return json(res, 400, { ok: false, error: `name must be one of ${AGENT_ACTIONS.join(', ')}` });
         const input = typeof b.input === 'object' && b.input !== null ? (b.input as P) : {};
         return json(res, 200, { ok: true, action: name, text: await app.agentAction(ad, viewer, name as AgentName, input) });
+      }
+      // Stand-in for what happens on a real site between the fold and the fix (NOT a Jira site): a customer writes back on
+      // one request, an agent adds an internal note on another. The cascade then shows both exceptions.
+      //   curl -s localhost:4319/__preview/touch -d '{"customerReply":"SUP-2101","agentNote":"SUP-2102"}'
+      if (url.pathname === '/__preview/touch' && req.method === 'POST') {
+        const b = await readBody(req);
+        if (typeof b.customerReply === 'string') h.jira.addComment(b.customerReply, 'Still broken for two of our users after the restart.', 'customer');
+        if (typeof b.agentNote === 'string') h.jira.addComment(b.agentNote, 'Checked with this customer: a different SSO problem, handling it here.', 'atlassian', false);
+        return json(res, 200, { ok: true });
       }
       if (url.pathname === '/__preview') {
         if (req.method === 'POST') {
