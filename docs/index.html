@@ -116,6 +116,12 @@ h1 em { font-style: normal; color: var(--approve); }
 @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(201,55,44,.0); } 35% { box-shadow: 0 0 0 6px rgba(201,55,44,.35); } 100% { box-shadow: 0 0 0 0 rgba(201,55,44,0); } }
 
 /* receipts */
+.steps { list-style: none; padding: 0; margin: 28px 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.steps li { border-top: 3px solid var(--ink); padding-top: 16px; }
+.steps b { display: block; font: 700 44px/1 var(--font-display); color: var(--approve); font-variant-numeric: tabular-nums; }
+.steps h3 { font: 700 26px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .01em; margin: 8px 0 6px; }
+.steps p { margin: 0; font-size: 16.5px; line-height: 1.5; color: #2C3E5D; }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 .band { background: var(--sunken); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .receipts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .receipts > div { padding: 34px 26px 30px; border-left: 1px solid var(--rule); }
@@ -221,7 +227,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
 <body>
 <header class="top"><div class="wrap">
   <a class="plate mark" href="#top">Floodgate</a>
-  <nav aria-label="Page"><a href="#review">The review</a><a href="#how">How it folds</a><a href="#honest">Honest by design</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/edycutjong/floodgate">GitHub</a></nav>
+  <nav aria-label="Page"><a href="#try">Try it</a><a href="#review">The review</a><a href="#how">How it folds</a><a href="#honest">Honest by design</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/edycutjong/floodgate">GitHub</a></nav>
 </div></header>
 <main>
 <section class="wrap hero" id="top">
@@ -230,7 +236,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
     <h1>Your queue floods. Floodgate answers the storm <em>once you approve.</em></h1>
     <p class="sub">One outage, and <b>170</b> requests about it flood the queue. Floodgate folds the true ones: it links them to one internal incident, answers each customer on their own request, and shows why it refused the rest. Nothing is linked or sent until you approve.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Judge test script</a>
+      <a class="btn primary" href="#try">How to try it</a>
       <a class="btn" href="https://github.com/edycutjong/floodgate">Source on GitHub</a>
     </div>
     <p class="try">No Jira site yet? See the real queue page locally: <button class="copy" type="button" data-copy="npm run preview" title="Copy the command">npm run preview <span aria-live="polite">Copy</span></button></p>
@@ -246,7 +252,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
       <span class="plate tag">Demo fixture</span>
     </div>
     <div class="count" aria-label="164 fold, 23 refused"><span>164</span><span>fold</span><span class="dot">·</span><span class="ref">23</span><span class="ref">refused</span></div>
-    <figcaption>Login &amp; SSO on the demo fixture, demo profile (window 15 min ÷ 10): 22 requests in the last 1.5 min against a flood line of 12, peak 129. The counts are what the shipped review shows (<code>evidence/preview-snapshot.json</code>).</figcaption>
+    <figcaption>Login &amp; SSO on the demo fixture, demo profile (window 15 min ÷ 10): 22 requests in the last 1.5 min against a flood line of 12, peak 129. The review shows 187 requests: 164 fold (of the 170 true storm requests) and 23 are refused, each with its reason (<code>evidence/preview-snapshot.json</code>).</figcaption>
   </figure>
 </section>
 
@@ -257,13 +263,24 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
   <div><b data-count="287">287</b><p>tests passing: unit, flow, decoy and store contract</p><code>npm test</code></div>
 </div></section>
 
+<section class="s wrap" id="try">
+  <p class="label">Try it</p>
+  <h2>Three steps on your own site.</h2>
+  <ol class="steps">
+    <li><b>1</b><h3>Install</h3><p>Install it on a Jira Service Management site. The installation link is added after the production deploy; the judge script has the steps.</p></li>
+    <li><b>2</b><h3>Open the queue page</h3><p>Open Floodgate from a service project’s queues. Six first-run checks look at your request types, link type, parent issue type, transitions, permissions and reply author.</p></li>
+    <li><b>3</b><h3>Seed a demo storm</h3><p>Press “Seed a demo storm”: 3 demo organizations, 56 demo customers, a normal day, then the storm. Review it, approve, and watch it fold.</p></li>
+  </ol>
+  <p class="cap">The judge test script, with what to check at each step: <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">DEMO.md</a>. No Jira site? <code>npm run preview</code> runs the same queue page locally.</p>
+</section>
+
 <section class="s wrap" id="review">
   <p class="label">The review</p>
   <h2>One screen decides the storm.</h2>
   <p class="lede">The gate refuses what it must, the scorer refuses what it doubts, and the lead sees every reason before anything is linked or sent. The five lowest scores open first, because those are the ones worth a second look.</p>
   <figure class="shot">
     <div class="bar"><span class="plate">Local preview</span>The shipped queue page and resolvers over an in-memory Jira double, demo fixture. Not a Jira site.</div>
-    <img class="" src="assets/screens/s3-review.webp" width="1106" height="618" alt="The review: 164 fold, 23 refused. The five lowest-scoring folds are open with their matched terms; refusals are grouped by reason: opened before the storm began 7, already resolved 1, already linked 2, another request type 2, not similar enough 11." loading="lazy" decoding="async">
+    <img class="" src="assets/screens/s3-review.webp" width="1106" height="618" alt="The review: 164 fold, 23 refused. The five lowest-scoring folds are open with their matched terms; refusals are grouped by reason: opened before the storm began 7, already resolved 1, already linked 2, another request type 2, not similar enough (below 0.22 or a code-only match) 11." loading="lazy" decoding="async">
   </figure>
   <p class="cap">Lowest score in the fold: <code>SUP-2182</code> “login broken” at 0.24, just over the 0.22 threshold. Drag the threshold up and it moves to the refused column; the gate column never moves.</p>
   <div class="term" role="region" aria-label="Decoy-storm simulation output">
@@ -302,17 +319,17 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
   <h2>Watch, refuse, ask, then fold.</h2>
   <div class="bento">
     <article class="card c1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M7 7h4M7 11h6M7 15h4M7 19h6"/><path d="M3 13h18" stroke-dasharray="2 2"/></svg><h3>A flood gauge per request type</h3><p>Arrivals in the window rise like water on a lock-wall staff. The flood line sits at max(12, 5 × the normal rate), so a quiet desk needs 12 requests before anything happens.</p><img class="" src="assets/screens/s2-storm.webp" width="1148" height="343" alt="The Storm tab: the Login and SSO gauge at 22 requests against flood line 12, and the storm card: peak 129 requests in 1.5 minutes, demo storm, sped up." loading="lazy" decoding="async"><span class="chip">created-issue trigger · Forge SQL ledger</span></article>
-    <article class="card c2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 20v-8h8v8M12 12v8"/></svg><h3>A gate that never bends</h3><p>Same request type, inside the storm window, still open, not already linked, raised by a customer. Nothing outside it can be folded.</p><span class="chip">src/core/gate.ts</span></article>
+    <article class="card c2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 20v-8h8v8M12 12v8"/></svg><h3>A gate that never bends</h3><p>Same request type (or one the lead ticks), inside the storm window, still open, not already linked, not opted out, raised by a customer. Nothing outside it can be folded.</p><span class="chip">src/core/gate.ts</span></article>
     <article class="card c3"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10h10M7 14h6"/></svg><h3>The score can only refuse</h3><p>Similarity works inside the gate. It splits or refuses; it never adds. Every refusal carries its reason.</p><span class="chip">s_fold 0.22</span></article>
     <article class="card c4"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 15a1.5 1.5 0 0 1 2.4-1.8L8 15"/></svg><h3>Rovo proposes, you approve</h3><p>The Floodgate agent answers “is there a storm?”, explains a refusal, drafts the reply and can store a proposal that only removes requests. Approve stays a button on the queue page.</p><span class="chip">rovo:agent · 5 actions</span></article>
-    <article class="card c5"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg><h3>A fold that survives retries</h3><p>An idempotent async job links each request “is caused by” one internal incident, posts the reply on the customer’s own request, and closes them all when the incident is resolved, after one more approval.</p><span class="chip">Forge Async Events</span></article>
+    <article class="card c5"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg><h3>A fold that survives retries</h3><p>An idempotent async job links each request “is caused by” one internal incident, posts the reply on the customer’s own request, and, once the incident is resolved and a lead approves again, closes each request still linked that no agent has touched since; the rest are left open.</p><span class="chip">Forge Async Events</span></article>
   </div>
 </section>
 
 <section class="log-ground" id="after"><div class="wrap">
   <p class="label">After Approve</p>
-  <h2>Every customer hears back, on their own request.</h2>
-  <p class="lede">The keeper’s log writes one ruled line per request: linked, replied, waiting on the incident. The counter drains to zero. Refused requests stay in the queue, untouched.</p>
+  <h2>Each reply lands on the customer’s own request.</h2>
+  <p class="lede">The keeper’s log keeps a ruled line per request (the latest 40 on screen): linked, replied, waiting on the incident. The counter drains to zero. Refused requests stay in the queue, untouched.</p>
   <div class="payoff">
     <figure class="shot"><div class="bar"><span class="plate">Local preview</span>Folded: awaiting first reply 164 → 0. Times come from the preview’s simulated clock.</div><img class="" src="assets/screens/s6-folded.webp" width="1106" height="458" alt="The folded storm: FOLDED plate, Fold done, awaiting first reply 164 to 0, 164 done, 0 skipped, 0 failed, the keeper&#x27;s log lines: linked, replied, waiting on the internal incident, and the next step, Resolve incident." loading="lazy" decoding="async"></figure>
     <figure class="shot"><div class="bar"><span class="plate">Local preview</span>The reply composer and what one customer sees before Approve.</div><img class="" src="assets/screens/s3-reply.webp" width="1106" height="302" alt="The reply every folded customer gets, with the preview of what a customer at Corvid Labs sees on their own request, and the decision bar: 164 requests from 3 organizations get your reply, 23 refused stay in your queue." loading="lazy" decoding="async"></figure>
@@ -331,7 +348,7 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
   <p class="label">Questions a judge would ask</p>
   <h2>FAQ</h2>
   <div class="faq">
-    <details><summary>Does Floodgate merge tickets?</summary><p>No. Every request stays its own ticket. Floodgate links it to one internal incident (“is caused by”), answers it on the customer’s own request, and closes it when the incident is resolved, with the fix note and after a second approval.</p></details>
+    <details><summary>Does Floodgate merge tickets?</summary><p>No. Every request stays its own ticket. Floodgate links it to one internal incident (“is caused by”), answers it on the customer’s own request, and closes it when the incident is resolved, with the fix note and after a second approval, unless an agent reopened it, unlinked it or opted it out in the meantime.</p></details>
     <details><summary>What stops it folding the wrong request?</summary><p>Four things, in order: the gate’s fixed rules, a scorer that can only refuse, a review that shows every refusal with its reason, and nothing happens until a lead presses Approve. On two seeded fixtures the decoy-storm simulation folded 0 decoys in 24 runs.</p></details>
     <details><summary>Does the Rovo agent act on its own?</summary><p>No. It reads the storm, explains refusals, drafts the reply and can store a proposal that removes requests, never adds them. The proposal appears on the queue page; a person approves it there.</p></details>
     <details><summary>Can one company see another company’s reply?</summary><p>No. Replies are posted on each customer’s own request, and a reply written for one organization goes only to that organization’s requests.</p></details>
