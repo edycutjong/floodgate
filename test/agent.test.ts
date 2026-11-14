@@ -84,11 +84,20 @@ describe('read actions', () => {
   });
 
   it('explain-refusal reads the stored refusal with its rule; unknown and malformed keys are answered, not thrown', async () => {
-    const { act } = await reviewed();
+    const { h, act, s } = await reviewed();
     expect(await act('explain-refusal', { issueKey: 'SUP-650' })).toMatch(/NOT_CUSTOMER[\s\S]*not raised by a customer/);
     expect(await act('explain-refusal', { issueKey: 'sup-651' })).toMatch(/OPTED_OUT[\s\S]*floodgate-skip/);
     expect(await act('explain-refusal', { issueKey: 'SUP-600' })).toMatch(/no stored refusal/);
     expect(await act('explain-refusal', { issueKey: 'SUP-1 OR 1=1' })).toMatch(/such as SUP-123/);
+    // The label stays readable after cleaning: the apostrophe and the score comparison survive (no "storm s", no "0.00 0.22").
+    await h.store.saveRefusals([
+      { stormId: s.stormId, issueKey: 'SUP-660', code: 'SERVICE', detail: "Filed under Billing, not this storm's request type", score: null },
+      { stormId: s.stormId, issueKey: 'SUP-661', code: 'NOT_SIMILAR', detail: 'Reads as a how-to question, not this outage (0.00 < 0.22)', score: 0 },
+    ]);
+    expect(await act('explain-refusal', { issueKey: 'SUP-660' })).toMatch(/Filed under Billing, not this storm’s request type/);
+    const howTo = await act('explain-refusal', { issueKey: 'SUP-661' });
+    expect(howTo).toMatch(/not this outage \(0\.00 below 0\.22\)/);
+    expect(howTo).not.toMatch(/[<>]/);
   });
 
   it('with several live storms the agent asks which one, and a storm id from another project is not found', async () => {
