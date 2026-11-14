@@ -818,6 +818,9 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
   const pct = j.total ? Math.round((100 * (j.done + j.skipped + j.failed)) / j.total) : 0;
   const lines = [...items].sort((a, b) => b.atMs - a.atMs).slice(0, 40);
   const waiting = j.total - j.done;
+  // a close item the customer wrote back on got the fix note but is still open: it is not "closed"
+  const leftOpen = j.kind === 'CASCADE' ? items.filter((i) => closeStepText(i.step, i.skipReason) !== null).length : 0;
+  const closed = Math.max(0, j.done - leftOpen);
   return (
     <div className="log">
       <div className="log-head">
@@ -830,11 +833,12 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
           </span>
         ) : (
           <span className="log-count">
-            Closed <b className={j.done === j.total ? 'after-ink' : undefined}>{j.done}</b> of <b>{j.total}</b>
+            Closed <b className={closed === j.total ? 'after-ink' : undefined}>{closed}</b> of <b>{j.total}</b>
           </span>
         )}
         <span className="muted">
-          {j.done} done · {j.skipped} skipped · {j.failed} failed
+          {j.kind === 'CASCADE' ? `${closed} closed · ${leftOpen} left open · ` : `${j.done} done · `}
+          {j.skipped} skipped · {j.failed} failed
         </span>
       </div>
       <div className="bar" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
