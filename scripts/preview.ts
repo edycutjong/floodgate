@@ -10,6 +10,7 @@
  *   npm run preview -- --fresh   # a fresh site: start at the first-run checklist and seed from the page
  *   PREVIEW_PORT=4320 npm run preview
  *   npm run preview -- --snapshot evidence/preview-snapshot.json   # write what the review shows, then exit
+ *   POST /__preview/agent {"name":"propose-fold","input":{…}}   # run an agent action the way Rovo would (not Rovo chat)
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -29,6 +30,8 @@ const WRITE_MS = 150; // simulated cost of one Jira write, so a fold visibly pro
 const TICK_MS = 250; // one queued event per tick
 
 type P = Record<string, unknown>;
+type AgentName = Parameters<typeof app.agentAction>[2];
+const AGENT_ACTIONS: readonly AgentName[] = ['draft-replies', 'list-weakest-folds', 'explain-refusal', 'propose-fold'];
 
 async function main() {
   const h = await harness({ parentIssueTypeId: '10050' });
@@ -196,6 +199,16 @@ async function main() {
         } catch (e) {
           return json(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
         }
+      }
+      // Stand-in for a Rovo chat, NOT Rovo: calls the same dispatcher the four Forge action handlers call
+      // (src/index.ts agentFn → app.agentAction), so a proposal can be seen on the review screen without a site.
+      //   curl -s localhost:4319/__preview/agent -d '{"name":"explain-refusal","input":{"issueKey":"SUP-2085"}}'
+      if (url.pathname === '/__preview/agent' && req.method === 'POST') {
+        const b = await readBody(req);
+        const name = String(b.name ?? '');
+        if (!AGENT_ACTIONS.includes(name as AgentName)) return json(res, 400, { ok: false, error: `name must be one of ${AGENT_ACTIONS.join(', ')}` });
+        const input = typeof b.input === 'object' && b.input !== null ? (b.input as P) : {};
+        return json(res, 200, { ok: true, action: name, text: await app.agentAction(ad, viewer, name as AgentName, input) });
       }
       if (url.pathname === '/__preview') {
         if (req.method === 'POST') {
