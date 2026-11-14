@@ -54,7 +54,7 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
 
 ```bash
 nvm use 22 && npm ci
-npm test                 # 285 tests
+npm test                 # 287 tests
 npm run sim -- --check   # decoy storm: expect "PASS: 0 false folds in every run"
 npm run bench            # writes evidence/bench-offline.{md,json}
 ```

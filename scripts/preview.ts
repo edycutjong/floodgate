@@ -9,9 +9,10 @@
  *   npm run preview              # the demo storm has been seeded and is waiting for review
  *   npm run preview -- --fresh   # a fresh site: start at the first-run checklist and seed from the page
  *   PREVIEW_PORT=4320 npm run preview
+ *   npm run preview -- --snapshot evidence/preview-snapshot.json   # write what the review shows, then exit
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import * as app from '../src/app';
 import type { AppDeps, Permission, SeedEvent, Viewer } from '../src/app';
@@ -22,6 +23,7 @@ import { harness } from '../test/support/harness';
 
 const PORT = Number(process.env.PREVIEW_PORT ?? 4319);
 const FRESH = process.argv.includes('--fresh');
+const SNAPSHOT = process.argv.includes('--snapshot') ? process.argv[process.argv.indexOf('--snapshot') + 1] : undefined;
 const ROOT = join(__dirname, '..', 'static', 'queue-page', 'preview-build');
 const WRITE_MS = 150; // simulated cost of one Jira write, so a fold visibly progresses
 const TICK_MS = 250; // one queued event per tick
@@ -99,6 +101,35 @@ async function main() {
     paused = false;
     const seed = await app.seedStatus(ad, viewer);
     console.info(`preview: seeded (${seed?.step ?? 'no seed'})`);
+  }
+
+  if (SNAPSHOT) {
+    const st = await app.getState(ad, viewer);
+    const live = st.active[0];
+    if (!live) throw new Error('no storm after seeding');
+    const pv = await app.getPreview(ad, viewer, { stormId: live.storm.stormId });
+    const fold = pv.rows.filter((r) => r.code === null);
+    const byReason: Record<string, number> = {};
+    for (const r of pv.rows) if (r.code) byReason[r.code] = (byReason[r.code] ?? 0) + 1;
+    const g = st.gauges.find((x) => x.serviceKey === live.storm.serviceKey)!;
+    const name = st.serviceNames[live.storm.serviceKey] ?? live.storm.serviceKey;
+    const out = {
+      what: 'What the queue page shows right after "Seed a demo storm" finishes, from `npm run preview`: the shipped resolvers (src/app.ts) over the in-memory Jira double, demo fixture seeded by the in-app seeder, demo profile (window 15 min / 10). Simulated clock and no network: not a live Jira site, and no time here is a measurement.',
+      gauge: { requestType: name, count: g.count, floodLine: g.threshold, windowMin: st.windowMin },
+      storm: { requestType: name, peak: live.storm.peakV, baseline: live.storm.baseline, timesNormal: live.storm.baseline > 0 ? Math.round(live.storm.peakV / live.storm.baseline) : null },
+      review: {
+        requests: pv.rows.length,
+        fold: fold.length,
+        refused: pv.rows.length - fold.length,
+        byReason,
+        organizations: new Set(fold.flatMap((r) => r.orgIds)).size,
+        sFold: pv.sFold,
+        lowestScores: [...fold].sort((a, b) => a.score - b.score).slice(0, 5).map((r) => ({ key: r.key, summary: r.summary, score: Number(r.score.toFixed(2)), matched: r.matched.slice(0, 5) })),
+      },
+    };
+    await writeFile(SNAPSHOT, JSON.stringify(out, null, 2) + '\n');
+    console.info(`preview: snapshot written to ${SNAPSHOT}`);
+    process.exit(0);
   }
 
   const routes: Record<string, (p: P) => Promise<unknown>> = {

@@ -76,7 +76,7 @@ request type; 175 pass the gate; the scorer refuses 11 of those, 5 of them look-
 
 | Metric | Result | Reproduce |
 |---|---|---|
-| Unit, flow and decoy tests | **285 passing** in 19 files | `npm test` |
+| Unit, flow and decoy tests | **287 passing** in 20 files | `npm test` |
 | False folds, decoy-storm simulation | **0** in all 24 runs (two seeds, time compression 1× (production profile) and 10× (demo profile), 0 / 24 / 200 background requests, 2 / 3 / 5 request types) | `npm run sim -- --check` |
 | Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` |
 | Recall with no scorer help (seed A / seed B) | **80.6 % / 65.3 %**, still 0 false folds | `npm run sim -- --check` (`nocode` rows) |
@@ -128,7 +128,7 @@ Installation link for judges: **to be added after the production deploy** (see [
 ## 🧪 Testing & CI
 
 ```bash
-npm test                  # 285 tests, including the decoy-storm suite
+npm test                  # 287 tests, including the decoy-storm suite
 npm run sim -- --check    # fails on any false fold
 npm run test:seeder       # demo-storm planner (Python, offline)
 npm run manifest:check    # manifest schema check, no login needed

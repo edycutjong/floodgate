@@ -1,0 +1,86 @@
+{
+  "what": "What the queue page shows right after \"Seed a demo storm\" finishes, from `npm run preview`: the shipped resolvers (src/app.ts) over the in-memory Jira double, demo fixture seeded by the in-app seeder, demo profile (window 15 min / 10). Simulated clock and no network: not a live Jira site, and no time here is a measurement.",
+  "gauge": {
+    "requestType": "Login & SSO",
+    "count": 22,
+    "floodLine": 12,
+    "windowMin": 1.5
+  },
+  "storm": {
+    "requestType": "Login & SSO",
+    "peak": 129,
+    "baseline": 0.5,
+    "timesNormal": 258
+  },
+  "review": {
+    "requests": 187,
+    "fold": 164,
+    "refused": 23,
+    "byReason": {
+      "BEFORE_STORM": 7,
+      "NOT_SIMILAR": 11,
+      "CLOSED": 1,
+      "LINKED": 2,
+      "SERVICE": 2
+    },
+    "organizations": 3,
+    "sFold": 0.22,
+    "lowestScores": [
+      {
+        "key": "SUP-2182",
+        "summary": "login broken",
+        "score": 0.24,
+        "matched": [
+          "login",
+          "broken",
+          "stuck"
+        ]
+      },
+      {
+        "key": "SUP-2199",
+        "summary": "login broken",
+        "score": 0.25,
+        "matched": [
+          "login",
+          "broken"
+        ]
+      },
+      {
+        "key": "SUP-2197",
+        "summary": "Birchwood Dental: whole team locked out (AUTH-502)",
+        "score": 0.27,
+        "matched": [
+          "auth-502",
+          "sign",
+          "sso",
+          "lock",
+          "out"
+        ]
+      },
+      {
+        "key": "SUP-2178",
+        "summary": "Corvid Labs: whole team locked out (AUTH-502)",
+        "score": 0.28,
+        "matched": [
+          "auth-502",
+          "sign",
+          "sso",
+          "lock",
+          "out"
+        ]
+      },
+      {
+        "key": "SUP-2048",
+        "summary": "Acme Freight: whole team locked out (AUTH-502)",
+        "score": 0.29,
+        "matched": [
+          "auth-502",
+          "sign",
+          "sso",
+          "lock",
+          "out"
+        ]
+      }
+    ]
+  }
+}

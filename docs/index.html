@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floodgate · storm triage for Jira Service Management</title>
+<meta name="description" content="A Forge app for Jira Service Management. When an outage floods the queue, Floodgate folds the true duplicates under one internal incident after a person approves, answers each customer on their own request, and refuses look-alikes with the reason.">
+<meta property="og:title" content="Floodgate · your queue floods, Floodgate answers the storm once you approve">
+<meta property="og:description" content="Storm triage for Jira Service Management, built on Atlassian Forge. 0 false folds in 24 decoy-storm simulations on the demo fixture.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floodgate">
+<meta property="og:url" content="https://edycutjong.github.io/floodgate/">
+<meta property="og:image" content="https://edycutjong.github.io/floodgate/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("assets/fonts/barlow-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("assets/fonts/barlow-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root {
+  --bg:      #FFFFFF;
+  --sunken:  #F7F8F9;
+  --ink:     #172B4D;
+  --muted:   #626F86;
+  --level:   #388BFF;
+  --before:  #C9372C;
+  --after:   #1F845A;
+  --refused: #A54800;
+  --rule:    #DCDFE4;
+  --approve: #0C66E4;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body:    "Barlow", "Atlassian Sans", ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  --font-data:    "Atlassian Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; }
+html { overflow-x: clip; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 18px/1.6 var(--font-body); }
+::selection { background: rgba(56, 139, 255, .25); }
+a { color: var(--approve); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--approve); outline-offset: 3px; border-radius: 2px; }
+code, .mono { font: 500 .82em/1.5 var(--font-data); }
+.wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
+.plate { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; font: 700 16px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3.5px #fff; border-radius: 2px; white-space: nowrap; }
+.plate.storm { background: var(--before); box-shadow: inset 0 0 0 2px var(--before), inset 0 0 0 3.5px #fff; }
+.plate.line { color: var(--before); background: #fff; box-shadow: inset 0 0 0 2px var(--before); }
+.label { font: 700 14px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+
+/* top */
+.top { border-bottom: 1px solid var(--rule); background: rgba(255,255,255,.94); position: sticky; top: 0; z-index: 5; backdrop-filter: saturate(1.4) blur(6px); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.top .mark { text-decoration: none; font-size: 18px; }
+.top nav { margin-left: auto; display: flex; gap: 24px; font-size: 16px; }
+.top nav a { color: var(--muted); text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 56px; align-items: center; padding: 56px 0 72px; }
+h1 { font: 700 clamp(46px, 5.2vw, 74px)/.95 var(--font-display); letter-spacing: -.005em; text-transform: uppercase; margin: 18px 0 24px; text-wrap: balance; }
+h1 em { font-style: normal; color: var(--approve); }
+.sub { font-size: 19px; max-width: 34em; color: #2C3E5D; margin: 0; }
+.sub b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 22px; }
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: 3px; font: 600 17px/1 var(--font-body); color: var(--ink); text-decoration: none; background: #fff; transition: background-color .15s, color .15s, border-color .15s; cursor: pointer; }
+.btn:hover { background: var(--sunken); }
+.btn.primary { background: var(--approve); border-color: var(--approve); color: #fff; }
+.btn.primary:hover { background: #0055CC; border-color: #0055CC; }
+.btn.copy { font: 500 15px/1 var(--font-data); gap: 10px; }
+.btn.copy span { font: 600 13px/1 var(--font-body); color: var(--muted); }
+.proof { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 0; margin: 0; list-style: none; font-size: 15px; color: var(--muted); }
+.proof li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; background: var(--ink); transform: translateY(-1px); }
+
+.lock { margin: 0; }
+.wall { position: relative; height: 560px; border-radius: 4px; overflow: hidden; background-color: var(--ink);
+  background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+  background-size: 100% 56px, 168px 112px, 168px 112px; background-position: 0 0, 0 0, 84px 56px; }
+.pool { position: absolute; left: 0; right: 0; bottom: 0; height: calc(44px + (100% - 108px) * 0.7333); background: linear-gradient(180deg, rgba(56,139,255,.55), rgba(56,139,255,.25)); border-top: 2px solid rgba(255,255,255,.55); transition: height 1.6s var(--ease); }
+.staff { position: absolute; left: 22%; top: 48px; bottom: 28px; width: 92px; background: #fff; box-shadow: 0 10px 30px -12px rgba(0,0,0,.6); }
+.staff .water { position: absolute; left: 0; right: 0; bottom: 0; height: calc(16px + (100% - 32px) * 0.7333); background: var(--level); transition: height 1.6s var(--ease); }
+.staff .scale { position: absolute; inset: 16px 0; }
+.staff .tk { position: absolute; left: 0; width: 18px; height: 1.5px; background: var(--ink); }
+.staff .tk.big { width: 40px; height: 3px; transform: translateY(-1px); }
+.staff .nm { position: absolute; left: 48px; transform: translateY(-52%); font: 700 22px/1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; mix-blend-mode: multiply; }
+.fline { position: absolute; left: 0; right: 0; height: 4px; background: var(--before); top: calc(64px + (100% - 108px) * 0.6000 - 2px); }
+.fline .plate { position: absolute; right: 20px; top: -34px; }
+.wall > .plate.storm { position: absolute; right: 20px; top: 20px; height: 40px; font-size: 24px; padding: 0 16px; transition: transform .35s var(--ease), opacity .35s; }
+.readout { position: absolute; left: calc(22% + 112px); top: calc(64px + (100% - 108px) * 0.2667 - 30px); color: #fff; font: 700 44px/1 var(--font-display); transition: top 1.6s var(--ease); }
+.readout small { display: block; font: 600 15px/1.2 var(--font-body); color: rgba(255,255,255,.82); }
+.count { display: flex; align-items: baseline; gap: 12px; margin-top: 16px; font: 700 46px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.count .dot { color: var(--rule); }
+.count .ref { color: var(--refused); }
+.lock figcaption { font-size: 14px; line-height: 1.45; color: var(--muted); margin-top: 8px; max-width: 46em; }
+.armed .pool { height: 44px; }
+.armed .staff .water { height: 16px; }
+.armed .readout { top: calc(100% - 58px); }
+.armed .wall > .plate.storm { opacity: 0; }
+.play .wall > .plate.storm { animation: stamp .5s var(--ease) 1.05s both; }
+.play .fline { animation: flash .9s ease-out 1s both; }
+@keyframes stamp { from { opacity: 0; transform: scale(1.3) rotate(-3deg); } to { opacity: 1; transform: none; } }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(201,55,44,.0); } 35% { box-shadow: 0 0 0 6px rgba(201,55,44,.35); } 100% { box-shadow: 0 0 0 0 rgba(201,55,44,0); } }
+
+/* receipts */
+.band { background: var(--sunken); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.receipts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.receipts > div { padding: 34px 26px 30px; border-left: 1px solid var(--rule); }
+.receipts > div:first-child { border-left: 0; padding-left: 0; }
+.receipts b { display: block; font: 700 64px/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.receipts b small { font-size: 32px; color: var(--muted); }
+.receipts p { margin: 10px 0 8px; font-size: 16px; line-height: 1.4; }
+.receipts code { color: var(--muted); font-size: 12.5px; }
+
+/* sections */
+section.s { padding: 96px 0 0; }
+h2 { font: 700 clamp(36px, 4.4vw, 56px)/1 var(--font-display); text-transform: uppercase; letter-spacing: -.005em; margin: 12px 0 16px; text-wrap: balance; max-width: 18em; }
+.lede { font-size: 19px; max-width: 40em; color: #2C3E5D; margin: 0 0 32px; }
+.shot { margin: 0; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 24px 48px -32px rgba(9,30,66,.45); }
+.shot .bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--sunken); font-size: 14px; color: var(--muted); }
+.shot .bar .plate { height: 24px; font-size: 13px; }
+.shot img { display: block; width: 100%; height: auto; }
+.cap { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 10px 0 0; max-width: 60em; }
+.term { margin: 28px 0 0; background: #0E1B33; color: #DCE6F5; border-radius: 4px; overflow: hidden; }
+.term .bar { display: flex; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,.1); font: 500 14px/1.3 var(--font-data); color: #9FB3D1; }
+.term .bar b { color: #fff; font-weight: 600; }
+.term ol { list-style: none; margin: 0; padding: 14px 18px 6px; font: 500 13px/1.7 var(--font-data); overflow-x: auto; }
+.term li { white-space: pre; }
+.term li .pr { color: #fff; }
+.term .cut { color: #6F84A6; }
+.term .pass { padding: 6px 18px 16px; font: 600 13.5px/1.5 var(--font-data); color: #fff; }
+.term .pass i { font-style: normal; color: #9FE3BF; }
+
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.card { border: 1px solid var(--rule); border-radius: 4px; padding: 24px 24px 22px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+.card h3 { font: 700 26px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .01em; margin: 0; }
+.card p { margin: 0; font-size: 16.5px; line-height: 1.5; color: #2C3E5D; }
+.card .chip { margin-top: auto; align-self: flex-start; font: 500 12.5px/1 var(--font-data); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 2px; color: var(--muted); background: var(--sunken); }
+.card .ic { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.c1 { grid-column: span 4; grid-row: span 2; }
+.c1 img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 3px; margin: 6px 0 4px; }
+.c2, .c3 { grid-column: span 2; }
+.c4, .c5 { grid-column: span 3; }
+
+.payoff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.log-ground { margin-top: 96px; padding: 80px 0 88px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background-color: var(--sunken); background-image: repeating-linear-gradient(180deg, transparent 0 35px, rgba(220,223,228,.7) 35px 36px), linear-gradient(90deg, transparent 0 calc(50% - 591px), rgba(117,129,149,.35) calc(50% - 591px) calc(50% - 589px), transparent calc(50% - 589px)); }
+.honest { margin-top: 0 !important; }
+
+.honest { background: var(--ink); color: #fff; margin-top: 96px; padding: 80px 0; }
+.honest h2 { color: #fff; }
+.honest .label { color: rgba(255,255,255,.7); }
+.honest ul { list-style: none; padding: 0; margin: 24px 0 0; border-top: 1px solid rgba(255,255,255,.18); }
+.honest li { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; padding: 22px 0; border-bottom: 1px solid rgba(255,255,255,.18); }
+.honest q { font-size: 21px; line-height: 1.45; quotes: "\201C" "\201D"; }
+.honest cite { font: 600 14px/1.4 var(--font-body); font-style: normal; color: rgba(255,255,255,.72); align-self: center; }
+
+.faq { max-width: 860px; }
+.faq details { border-bottom: 1px solid var(--rule); }
+.faq details:first-of-type { border-top: 1px solid var(--rule); }
+.faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; position: relative; font: 600 19px/1.35 var(--font-body); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; position: absolute; right: 8px; top: 27px; width: 9px; height: 9px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg); transition: transform .2s var(--ease); }
+.faq details[open] summary::after { transform: rotate(225deg); top: 31px; }
+.faq details p { margin: 0 0 22px; color: #2C3E5D; max-width: 44em; }
+
+footer { margin-top: 96px; background: var(--sunken); border-top: 1px solid var(--rule); padding: 36px 0 44px; font-size: 15px; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-left: auto; }
+
+@media (max-width: 980px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-top: 44px; }
+  .wall { height: 480px; }
+  .receipts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receipts > div:nth-child(3) { border-left: 0; padding-left: 0; }
+  .receipts > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .c1 { grid-column: span 2; grid-row: auto; }
+  .c2, .c3, .c4, .c5 { grid-column: span 1; }
+  .honest li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  .wrap { width: min(1180px, 100% - 32px); }
+  .top nav a:not(.gh) { display: none; }
+  .wall { height: 420px; }
+  .staff { left: 14%; width: 80px; }
+  .readout { left: calc(14% + 96px); font-size: 36px; }
+  .count { font-size: 38px; }
+  .receipts { grid-template-columns: minmax(0, 1fr); }
+  .receipts > div { border-left: 0 !important; padding-left: 0 !important; border-top: 1px solid var(--rule); }
+  .receipts > div:first-child { border-top: 0; }
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .c1, .c2, .c3, .c4, .c5 { grid-column: auto; }
+  .btn { width: 100%; justify-content: center; }
+  section.s { padding-top: 72px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .pool, .staff .water, .readout, .wall > .plate.storm { transition: none !important; animation: none !important; }
+}
+@media print { .top { position: static; } .armed .pool, .armed .staff .water { height: auto; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="plate mark" href="#top">Floodgate</a>
+  <nav aria-label="Page"><a href="#review">The review</a><a href="#how">How it folds</a><a href="#honest">Honest by design</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/edycutjong/floodgate">GitHub</a></nav>
+</div></header>
+<main>
+<section class="wrap hero" id="top">
+  <div>
+    <p class="label">Lock 01 · Jira Service Management · Forge app</p>
+    <h1>Your queue floods. Floodgate answers the storm <em>once you approve.</em></h1>
+    <p class="sub">One outage, and <b>170</b> customers file the same request. Floodgate sees the storm cross the flood line, folds the true ones under one internal incident (<b>164</b> on the demo fixture, <b>0</b> false folds in <b>24</b> simulated storms), answers each customer on their own request, and stamps every look-alike it refuses with the reason.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Install &amp; judge test script</a>
+      <a class="btn" href="https://github.com/edycutjong/floodgate">Source on GitHub</a>
+      <button class="btn copy" type="button" data-copy="npm run preview" aria-label="Copy the command npm run preview">npm run preview <span>Copy</span></button>
+    </div>
+    <ul class="proof"><li>Runs on Forge, no external hosting</li><li>A person approves every fold</li><li>Replies never cross organizations</li></ul>
+  </div>
+  <figure class="lock" id="lock" aria-label="Staff gauge for Login and SSO: 22 requests in the last 1.5 minutes, over the flood line at 12">
+    <div class="wall" aria-hidden="true">
+      <div class="pool"></div>
+      <div class="staff"><div class="water"></div><div class="scale"><i class="tk big" style="top:100.000%"></i><span class="nm" style="top:100.000%">0</span><i class="tk" style="top:96.667%"></i><i class="tk" style="top:93.333%"></i><i class="tk" style="top:90.000%"></i><i class="tk" style="top:86.667%"></i><i class="tk big" style="top:83.333%"></i><span class="nm" style="top:83.333%">5</span><i class="tk" style="top:80.000%"></i><i class="tk" style="top:76.667%"></i><i class="tk" style="top:73.333%"></i><i class="tk" style="top:70.000%"></i><i class="tk big" style="top:66.667%"></i><span class="nm" style="top:66.667%">10</span><i class="tk" style="top:63.333%"></i><i class="tk" style="top:60.000%"></i><i class="tk" style="top:56.667%"></i><i class="tk" style="top:53.333%"></i><i class="tk big" style="top:50.000%"></i><span class="nm" style="top:50.000%">15</span><i class="tk" style="top:46.667%"></i><i class="tk" style="top:43.333%"></i><i class="tk" style="top:40.000%"></i><i class="tk" style="top:36.667%"></i><i class="tk big" style="top:33.333%"></i><span class="nm" style="top:33.333%">20</span><i class="tk" style="top:30.000%"></i><i class="tk" style="top:26.667%"></i><i class="tk" style="top:23.333%"></i><i class="tk" style="top:20.000%"></i><i class="tk big" style="top:16.667%"></i><span class="nm" style="top:16.667%">25</span><i class="tk" style="top:13.333%"></i><i class="tk" style="top:10.000%"></i><i class="tk" style="top:6.667%"></i><i class="tk" style="top:3.333%"></i><i class="tk big" style="top:0.000%"></i><span class="nm" style="top:0.000%">30</span></div></div>
+      <div class="fline"><span class="plate line">Flood line 12</span></div>
+      <div class="readout">22<small>requests in 1.5 min</small></div>
+      <span class="plate storm">Storm</span>
+    </div>
+    <div class="count" aria-label="164 fold, 23 refused"><span data-count="164">164</span><span>fold</span><span class="dot">·</span><span class="ref" data-count="23">23</span><span class="ref">refused</span></div>
+    <figcaption>Login &amp; SSO on the demo fixture, demo profile (window 15 min ÷ 10): 22 requests in the last 1.5 min against a flood line of 12, peak 129. The counts are what the shipped review shows (<code>evidence/preview-snapshot.json</code>).</figcaption>
+  </figure>
+</section>
+
+<section class="band" aria-label="Receipts"><div class="wrap receipts">
+  <div><b data-count="0">0</b><p>false folds in 24 decoy-storm simulations</p><code>npm run sim -- --check</code></div>
+  <div><b><span data-count="164">164</span><small> / 170</small></b><p>storm requests folded on the demo fixture (96.5&nbsp;% recall)</p><code>evidence/bench-offline.md</code></div>
+  <div><b data-count="23">23</b><p>refusals, each stamped with its reason</p><code>evidence/preview-snapshot.json</code></div>
+  <div><b data-count="287">287</b><p>tests passing: unit, flow, decoy and store contract</p><code>npm test</code></div>
+</div></section>
+
+<section class="s wrap" id="review">
+  <p class="label">The review</p>
+  <h2>One screen decides the storm.</h2>
+  <p class="lede">The gate refuses what it must, the scorer refuses what it doubts, and the lead sees every reason before anything is linked or sent. The five lowest scores open first, because those are the ones worth a second look.</p>
+  <figure class="shot">
+    <div class="bar"><span class="plate">Local preview</span>The shipped queue page and resolvers over an in-memory Jira double, demo fixture. Not a Jira site.</div>
+    <img class="" src="assets/screens/s3-review.webp" width="1106" height="618" alt="The review: 164 fold, 23 refused. The five lowest-scoring folds are open with their matched terms; refusals are grouped by reason: opened before the storm began 7, already resolved 1, already linked 2, another request type 2, not similar enough 11." loading="lazy" decoding="async">
+  </figure>
+  <p class="cap">Lowest score in the fold: <code>SUP-2182</code> “login broken” at 0.24, just over the 0.22 threshold. Drag the threshold up and it moves to the refused column; the gate column never moves.</p>
+  <div class="term" role="region" aria-label="Decoy-storm simulation output">
+    <div class="bar"><b>$ npm run sim -- --check</b> two seeds × time compression 1× / 10× × background 0 / 24 / 200 × 2 / 3 / 5 request types</div>
+    <ol><li><span class="pr">A c=1 types=5 bg24</span> detect +134.9s t0 36s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=1 types=5 bg24 nocode</span> detect +134.9s t0 36s U=186 G=175 fold=137 recall=80.6% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=1 types=5 bg0</span> detect +151.1s t0 26.2s U=183 G=175 fold=161 recall=94.7% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=1 types=5 bg200</span> detect +134.9s t0 36s U=194 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=1 types=3 bg24</span> detect +134.9s t0 36s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=1 types=2 bg24</span> detect +134.9s t0 36s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=5 bg24</span> detect +13.5s t0 3.6s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=5 bg24 nocode</span> detect +13.5s t0 3.6s U=186 G=175 fold=137 recall=80.6% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=5 bg0</span> detect +15.1s t0 2.6s U=183 G=175 fold=161 recall=94.7% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=5 bg200</span> detect +13.5s t0 3.6s U=194 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=3 bg24</span> detect +13.5s t0 3.6s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">A c=10 types=2 bg24</span> detect +13.5s t0 3.6s U=187 G=175 fold=164 recall=96.5% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=5 bg24</span> detect +165.9s t0 4.3s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=5 bg24 nocode</span> detect +165.9s t0 4.3s U=185 G=175 fold=111 recall=65.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=5 bg0</span> detect +144s t0 11.2s U=183 G=175 fold=160 recall=94.1% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=5 bg200</span> detect +165.9s t0 4.3s U=192 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=3 bg24</span> detect +165.9s t0 4.3s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=1 types=2 bg24</span> detect +165.9s t0 4.3s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=5 bg24</span> detect +16.6s t0 0.4s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=5 bg24 nocode</span> detect +16.6s t0 0.4s U=185 G=175 fold=111 recall=65.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=5 bg0</span> detect +14.4s t0 1.1s U=183 G=175 fold=160 recall=94.1% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=5 bg200</span> detect +16.6s t0 0.4s U=192 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=3 bg24</span> detect +16.6s t0 0.4s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li>
+<li><span class="pr">B c=10 types=2 bg24</span> detect +16.6s t0 0.4s U=187 G=175 fold=162 recall=95.3% FF=0<span class="cut"> …</span></li></ol>
+    <p class="pass"><i>PASS:</i> 0 false folds in every run; recall &gt;= 90% on every coded run; no member refused BEFORE_STORM.</p>
+  </div>
+  <p class="cap">All 24 runs, in order, each cut after <code>FF=0</code> (false folds). <code>nocode</code> runs switch the content scorer off: recall drops to 80.6&nbsp;% and 65.3&nbsp;%, false folds stay at 0.</p>
+</section>
+
+<section class="s wrap" id="how">
+  <p class="label">How it folds</p>
+  <h2>Watch, refuse, ask, then fold.</h2>
+  <div class="bento">
+    <article class="card c1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M7 7h4M7 11h6M7 15h4M7 19h6"/><path d="M3 13h18" stroke-dasharray="2 2"/></svg><h3>A flood gauge per request type</h3><p>Arrivals in the window rise like water on a lock-wall staff. The flood line sits at max(12, 5 × the normal rate), so a quiet desk needs 12 requests before anything happens.</p><img class="" src="assets/screens/s2-storm.webp" width="1148" height="343" alt="The Storm tab: the Login and SSO gauge at 22 requests against flood line 12, and the storm card: peak 129 requests in 1.5 minutes, demo storm, sped up." loading="lazy" decoding="async"><span class="chip">created-issue trigger · Forge SQL ledger</span></article>
+    <article class="card c2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6l8-3 8 3v14"/><path d="M8 20v-8h8v8M12 12v8"/></svg><h3>A gate that never bends</h3><p>Same request type, inside the storm window, still open, not already linked, raised by a customer. Nothing outside it can be folded.</p><span class="chip">src/core/gate.ts</span></article>
+    <article class="card c3"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10h10M7 14h6"/></svg><h3>The score can only refuse</h3><p>Similarity works inside the gate. It splits or refuses; it never adds. Every refusal carries its reason.</p><span class="chip">s_fold 0.22</span></article>
+    <article class="card c4"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 15a1.5 1.5 0 0 1 2.4-1.8L8 15"/></svg><h3>Rovo proposes, you approve</h3><p>The Floodgate agent answers “is there a storm?”, explains a refusal, drafts the reply and can store a proposal that only removes requests. Approve stays a button on the queue page.</p><span class="chip">rovo:agent · 5 actions</span></article>
+    <article class="card c5"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg><h3>A fold that survives retries</h3><p>An idempotent async job links each request “is caused by” one internal incident, posts the reply on the customer’s own request, and closes them all when the incident is resolved, after one more approval.</p><span class="chip">Forge Async Events</span></article>
+  </div>
+</section>
+
+<section class="log-ground" id="after"><div class="wrap">
+  <p class="label">After Approve</p>
+  <h2>Every customer hears back, on their own request.</h2>
+  <p class="lede">The keeper’s log writes one ruled line per request: linked, replied, waiting on the incident. The counter drains to zero. Refused requests stay in the queue, untouched.</p>
+  <div class="payoff">
+    <figure class="shot"><div class="bar"><span class="plate">Local preview</span>Folded: awaiting first reply 164 → 0. Times come from the preview’s simulated clock.</div><img class="" src="assets/screens/s6-folded.webp" width="1106" height="412" alt="The folded storm: FOLDED plate, Fold done, awaiting first reply 164 to 0, 164 done, 0 skipped, 0 failed, and the keeper&#x27;s log lines: linked, replied, waiting on the internal incident." loading="lazy" decoding="async"></figure>
+    <figure class="shot"><div class="bar"><span class="plate">Local preview</span>The reply composer and what one customer sees before Approve.</div><img class="" src="assets/screens/s3-reply.webp" width="1106" height="302" alt="The reply every folded customer gets, with the preview of what a customer at Corvid Labs sees on their own request, and the decision bar: 164 requests from 3 organizations get your reply, 23 refused stay in your queue." loading="lazy" decoding="async"></figure>
+  </div>
+</div></section>
+
+<section class="honest" id="honest"><div class="wrap">
+  <p class="label">Honest by design</p>
+  <h2>What is proven, and what is not yet.</h2>
+  <ul>
+    <li><q>Status: offline-proven, not yet live-measured.</q><cite>— README · Status</cite></li><li><q>The scorer thresholds were tuned on the fixture, so the independent checks are the second seed and the live storm still to be run.</q><cite>— README · Engineering Rigor</cite></li><li><q>The bench numbers are compute cost on fakes: they include no network and no Jira rate limits, so they are not a fold time.</q><cite>— README · Engineering Rigor</cite></li>
+  </ul>
+</div></section>
+
+<section class="s wrap" id="faq">
+  <p class="label">Questions a judge would ask</p>
+  <h2>FAQ</h2>
+  <div class="faq">
+    <details><summary>Does Floodgate merge tickets?</summary><p>No. Every request stays its own ticket. Floodgate links it to one internal incident (“is caused by”), answers it on the customer’s own request, and closes it when the incident is resolved, with the fix note and after a second approval.</p></details>
+    <details><summary>What stops it folding the wrong request?</summary><p>Four things, in order: the gate’s fixed rules, a scorer that can only refuse, a review that shows every refusal with its reason, and nothing happens until a lead presses Approve. On the demo fixture the decoy-storm simulation folded 0 decoys in 24 runs.</p></details>
+    <details><summary>Does the Rovo agent act on its own?</summary><p>No. It reads the storm, explains refusals, drafts the reply and can store a proposal that removes requests, never adds them. The proposal appears on the queue page; a person approves it there.</p></details>
+    <details><summary>Can one company see another company’s reply?</summary><p>No. Replies are posted on each customer’s own request, and a reply written for one organization goes only to that organization’s requests.</p></details>
+    <details><summary>What is measured, and what is not yet?</summary><p>Every number on this page comes from runs in the repository on the seeded demo fixture and in-process fakes. Fold time on a real Jira site and live screenshots come with the production install. The screens above are the shipped queue page rendered by <code>npm run preview</code>.</p></details>
+    <details><summary>How do I try it?</summary><p>Install it on a Jira Service Management site, open Floodgate from a service project’s queues, and press “Seed a demo storm” (3 demo organizations, 56 demo customers on @example.com, 213 requests replayed 10× faster). Then Review, Approve, and resolve the incident. The judge test script is in <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">DEMO.md</a>. No site? <code>npm run preview</code> runs the same page locally.</p></details>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <span class="plate mark">Floodgate</span>
+  <span>Built for Atlassian Codegeist 2026 · Apps for Business Teams · MIT licence</span>
+  <nav aria-label="Links"><a href="https://github.com/edycutjong/floodgate">GitHub</a><a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Judge test script</a><a href="https://github.com/edycutjong/floodgate/blob/main/SECURITY.md">Security</a><a href="assets/fonts/OFL.txt">Font licence (Barlow, SIL OFL)</a></nav>
+</div></footer>
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const label = b.querySelector('span');
+    try { await navigator.clipboard.writeText(b.dataset.copy); label.textContent = 'Copied'; }
+    catch { label.textContent = 'Select and copy'; }
+    setTimeout(() => (label.textContent = 'Copy'), 1800);
+  }));
+  if (reduce || !('IntersectionObserver' in window)) return;
+  const lock = document.getElementById('lock');
+  if (lock && lock.getBoundingClientRect().top < innerHeight * 0.8) {
+    lock.classList.add('armed');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      lock.classList.replace('armed', 'play');
+      setTimeout(() => lock.classList.replace('play', 'settled'), 1900); // played once: captures and print see the final state
+    }));
+  }
+  const count = (el) => {
+    const end = Number(el.dataset.count); if (!end) return;
+    const t0 = performance.now(), dur = 1100;
+    const tick = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 4)))); if (k < 1) requestAnimationFrame(tick); };
+    el.textContent = '0'; requestAnimationFrame(tick);
+  };
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { count(e.target); io.unobserve(e.target); } }), { threshold: 0.6 });
+  document.querySelectorAll('[data-count]').forEach((el) => io.observe(el));
+})();
+</script>
+</body>
+</html>
