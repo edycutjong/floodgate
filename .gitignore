@@ -16,3 +16,8 @@ forge.env
 .forge*
 # OS
 .DS_Store
+static/*/preview-build/
+# design-tool working files are kitchen
+.impeccable/
+DESIGN.md
+PRODUCT.md

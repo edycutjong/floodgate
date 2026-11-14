@@ -19,7 +19,9 @@
     "manifest:check": "node scripts/check-manifest.cjs",
     "ui:build": "npm --prefix static/queue-page ci && npm --prefix static/queue-page run build",
     "test:seeder": "python3 -I scripts/test_seed_plan.py",
-    "test:tidb": "docker start floodgate-tidb >/dev/null 2>&1 || docker run -d --name floodgate-tidb -p 4000:4000 pingcap/tidb:v8.5.1 >/dev/null; sleep 4; FLOODGATE_TIDB_URL=mysql://root@127.0.0.1:4000 vitest run test/store-contract.test.ts"
+    "test:tidb": "docker start floodgate-tidb >/dev/null 2>&1 || docker run -d --name floodgate-tidb -p 4000:4000 pingcap/tidb:v8.5.1 >/dev/null; sleep 4; FLOODGATE_TIDB_URL=mysql://root@127.0.0.1:4000 vitest run test/store-contract.test.ts",
+    "preview:ui": "npm --prefix static/queue-page run build:preview",
+    "preview": "npm run preview:ui && tsx scripts/preview.ts"
   },
   "dependencies": {
     "@forge/api": "^8.5.0",
