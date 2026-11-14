@@ -1,0 +1,14 @@
+# npm test — raw output (vitest summary), 2026-11-14, tree = the commit that adds this file (parent 7295364)
+# reproduce: npm test
+
+> floodgate@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.0 /Users/edycu/Hackathon/devpost/devpost-codegeist2026/floodgate/build
+
+
+ Test Files  20 passed (20)
+      Tests  287 passed (287)
+   Start at  09:50:41
+   Duration  2.20s (tests 88%, import 6%, transform 5%, worker 1%)

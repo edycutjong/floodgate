@@ -43,8 +43,8 @@ Floodgate watches each request type for a velocity spike and builds a **review**
 A support lead reads the review and presses **Approve fold**. Only then does an idempotent async job link every request
 to one internal parent ("is caused by") and post the reply **on each customer's own request**. Replies never cross
 organizations. When the parent is resolved, one more approval posts the fix note on each folded request that is still linked and
-closes it; a request the customer has written back on gets the note and stays open, and one an agent has touched since
-is skipped.
+closes it; a request the customer has written back on gets the note and stays open, and one an agent reopened, unlinked or
+opted out since is skipped, with its reason.
 
 The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231 folded?", draft a reply and store a
 *proposal*. It cannot approve, post or add a request to a fold set.
@@ -78,9 +78,9 @@ request type; 175 pass the gate; the scorer refuses 11 of those, 5 of them look-
 
 | Metric | Result | Reproduce |
 |---|---|---|
-| Unit, flow and decoy tests | **287 passing** in 20 files | `npm test` |
+| Unit, flow and decoy tests | **287 passing** in 20 files | `npm test` (raw output: `evidence/test-run.txt`) |
 | False folds, decoy-storm simulation | **0** in all 24 runs (two seeds × time compression 1× (production profile) and 10× (demo profile) × six variants: 5 request types at 24 / 0 / 200 background requests, 3 and 2 types at 24, and the error code stripped) | `npm run sim -- --check` |
-| Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` |
+| Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` (raw output: `evidence/sim-check-run.txt`) |
 | Recall with the error code stripped from every request (seed A / seed B) | **80.6 % / 65.3 %**, still 0 false folds | `npm run sim -- --check` (`nocode` rows) |
 | Offline compute, p50 / p95 | review 66.7 / 80.6 ms, executor drain 106 / 113.1 ms | `npm run bench` |
 | Store contract (13 cases) on a real SQL engine | the same cases run against the in-memory store and TiDB (MySQL-compatible); the TiDB run is skipped by `npm test` | `npm run test:tidb` (needs Docker) |
