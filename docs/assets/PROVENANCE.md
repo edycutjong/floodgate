@@ -11,6 +11,7 @@ clock, so no time shown in these images is a measurement. Live-site screenshots 
 | screens/s2-storm.webp | the Storm tab: gauge and storm card |
 | screens/s6-folded.webp | after Approve: the folded storm and the keeper's log |
 | screens/s3-reply.webp | the reply composer, the customer preview and the decision bar |
+| og.png | the link-preview card: this page's hero gauge and the review counts above, composed from this page and rendered headless |
 
 The counts match `evidence/preview-snapshot.json` (`npm run preview -- --snapshot evidence/preview-snapshot.json`).
 Fonts: Barlow and Barlow Condensed, SIL Open Font License 1.1 (`fonts/OFL.txt`).
