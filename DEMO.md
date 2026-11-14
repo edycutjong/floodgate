@@ -37,7 +37,8 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
    cannot approve. Its action `propose-fold` needs the same Jira permissions as approving.
 8. **Resolve the parent.** Resolve the parent request in Jira (or press **Resolve incident…** on the queue page). When
    the page shows that the parent was resolved, review the fix note and press **Approve close**. Every folded request that
-   is still linked and open gets the note on its own request and is closed.
+   is still linked and open gets the note on its own request and is closed, except one the customer has written back on
+   (note posted, request left open) and one an agent has reopened, unlinked or opted out since the fold (skipped).
 
 ## What to expect, and what is measured
 

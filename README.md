@@ -42,7 +42,9 @@ Floodgate watches each request type for a velocity spike and builds a **review**
 
 A support lead reads the review and presses **Approve fold**. Only then does an idempotent async job link every request
 to one internal parent ("is caused by") and post the reply **on each customer's own request**. Replies never cross
-organizations. When the parent is resolved, one more approval closes every folded request with the fix note.
+organizations. When the parent is resolved, one more approval posts the fix note on each folded request that is still linked and
+closes it; a request the customer has written back on gets the note and stays open, and one an agent has touched since
+is skipped.
 
 The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231 folded?", draft a reply and store a
 *proposal*. It cannot approve, post or add a request to a fold set.
