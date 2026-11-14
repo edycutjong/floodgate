@@ -1,6 +1,6 @@
 /** The browser's fold set and hash agree with the server's, on every threshold step over the decoy fixture. */
 import { describe, expect, it } from 'vitest';
-import { approvedFolds, foldAt, isPaused, keySetHash as uiHash, gateRefused } from '../static/queue-page/src/fold';
+import { approvedFolds, closeStepText, foldAt, isPaused, keySetHash as uiHash, gateRefused, skipText } from '../static/queue-page/src/fold';
 import { foldFromSnapshot } from '../src/flow/preview';
 import { keySetHash } from '../src/core/plan';
 import { computePreview } from '../src/flow/preview';
@@ -46,5 +46,10 @@ describe('storm card fold logs', () => {
     expect(isPaused({ status: 'RUNNING', pausedBy: 'lead-1' })).toBe(true);
     expect(isPaused({ status: 'PAUSED', pausedBy: 'floodgate' })).toBe(true);
     expect(isPaused({ status: 'RUNNING', pausedBy: null })).toBe(false);
+    // the log speaks words, not codes, and a close item the customer wrote back on is never shown as resolved
+    expect(skipText('REOPENED')).toBe('an agent reopened it or added a note after the fold');
+    expect(skipText('SOMETHING_NEW')).toBe('something new');
+    expect(closeStepText('TRANSITIONED', 'CUSTOMER_REPLIED')).toMatch(/left open/);
+    expect(closeStepText('DONE', null)).toBeNull();
   });
 });

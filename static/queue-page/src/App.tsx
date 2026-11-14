@@ -1,6 +1,6 @@
 import { invoke } from '@forge/bridge';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { approvedFolds, compareKeys, foldAt, gateRefused, isPaused, keySetHash } from './fold';
+import { approvedFolds, closeStepText, compareKeys, foldAt, gateRefused, isPaused, keySetHash, skipText } from './fold';
 import { gaugeScale } from './gauge';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
@@ -777,7 +777,9 @@ function logStep(i: LogItem, kind: JobView['kind'], parentKey: string | null): s
   };
   const close: Record<string, string> = { PENDING: 'queued', REPLIED: 'fix note posted', TRANSITIONED: 'fix note posted · resolved', DONE: 'fix note posted · resolved' };
   if (i.step === 'HELD_UNKNOWN') return 'confirming with Jira';
-  if (i.step === 'SKIPPED') return `skipped${i.skipReason ? ` — ${i.skipReason}` : ''}`;
+  if (i.step === 'SKIPPED') return `skipped${i.skipReason ? ` — ${skipText(i.skipReason)}` : ''}`;
+  const replied = kind === 'CASCADE' ? closeStepText(i.step, i.skipReason) : null;
+  if (replied) return replied;
   if (i.step === 'FAILED') return `failed${i.error ? ` — ${i.error}` : ''}`;
   return (kind === 'FOLD' ? fold : close)[i.step] ?? i.step.toLowerCase().replace('_', ' ');
 }
@@ -933,7 +935,7 @@ interface HistoryRow {
 interface Report {
   storm: Storm;
   fold: { approvedMs: number | null; finishedMs: number | null; durationMs: number | null; total: number; done: number; skipped: number; failed: number; status: string }[];
-  cascade: { status: string; done: number; skipped: number; failed: number } | null;
+  cascade: { status: string; done: number; skipped: number; failed: number; customerReplied: number } | null;
   refusals: Record<string, number>;
   skips: Record<string, number>;
   estimate: { label: string; minutesPerRequest: number; minutes: number };
@@ -1012,7 +1014,7 @@ function ReportView({ stormId }: { stormId: string }) {
         ))}
         {r.cascade && (
           <li>
-            Close: {r.cascade.done} closed, {r.cascade.skipped} left open, {r.cascade.failed} failed ({r.cascade.status.toLowerCase()})
+            Close: {r.cascade.done - r.cascade.customerReplied} closed, {r.cascade.customerReplied} left open (the customer wrote back), {r.cascade.skipped} skipped, {r.cascade.failed} failed ({r.cascade.status.toLowerCase()})
           </li>
         )}
         <li>

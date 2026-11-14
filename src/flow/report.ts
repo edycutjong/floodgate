@@ -35,7 +35,7 @@ export async function getReport(store: Store, cfg: ProjectConfig, stormId: strin
       done: items.filter((i) => i.step === 'DONE').length,
       skipped: items.filter((i) => i.step === 'SKIPPED').length,
       failed: items.filter((i) => i.step === 'FAILED').length,
-      customerReplied: items.filter((i) => i.skipReason === 'CUSTOMER_REPLIED').length,
+      customerReplied: items.filter((i) => i.step === 'DONE' && i.skipReason === 'CUSTOMER_REPLIED').length, // got the note, left open
       approvedBy: c.approvedBy,
     };
   }

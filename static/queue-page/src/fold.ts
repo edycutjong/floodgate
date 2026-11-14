@@ -45,3 +45,27 @@ export function approvedFolds<T extends { kind: string; approvedBy: string | nul
 export function isPaused(j: { status: string; pausedBy?: string | null }): boolean {
   return j.status === 'PAUSED' || Boolean(j.pausedBy);
 }
+
+/** What a skip code means, in the words the keeper's log shows: never a raw code on screen. */
+const SKIP_TEXT: Record<string, string> = {
+  CHANGED_STATUS: 'resolved since the review',
+  LINKED_ELSEWHERE: 'already linked to another issue',
+  SERVICE_CHANGED: 'request type changed since the review',
+  OPTED_OUT: 'marked do-not-fold',
+  NOT_LINKED: 'no longer linked to the incident',
+  ALREADY_CLOSED: 'already resolved',
+  HELD: 'marked do-not-fold',
+  REOPENED: 'an agent reopened it or added a note after the fold',
+};
+export function skipText(code: string | null): string {
+  return code ? (SKIP_TEXT[code] ?? code.toLowerCase().replace(/_/g, ' ')) : '';
+}
+
+/**
+ * A close item whose customer wrote back gets the fix note and is NOT resolved (the executor skips the transition), so
+ * the log must never say "resolved" for it.
+ */
+export function closeStepText(step: string, skipReason: string | null): string | null {
+  return skipReason === 'CUSTOMER_REPLIED' && (step === 'TRANSITIONED' || step === 'DONE') ? 'fix note posted · left open: the customer wrote back' : null;
+}
+
