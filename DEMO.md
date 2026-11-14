@@ -48,7 +48,7 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
 | Folded on seed A | 164 (96.5 % of the storm type) | `npm run sim -- --check` |
 | False folds | 0 in 24 simulated runs | `npm run sim -- --check` |
 | Recall without scorer help | 80.6 % (seed A), 65.3 % (seed B) | `npm run sim -- --check` (`nocode`) |
-| Offline compute p50 / p95 | review 66.7 / 80.6 ms, drain 106 / 113.1 ms | `evidence/bench-offline.md` |
+| Offline compute p50 / p95 | review 64 / 67.5 ms, drain 103 / 105.2 ms | `evidence/bench-offline.md` |
 | Fold time on a real site | **not measured yet** | to be added after the live run |
 
 ## Reproduce the offline numbers

@@ -82,7 +82,7 @@ request type; 175 pass the gate; the scorer refuses 11 of those, 5 of them look-
 | False folds, decoy-storm simulation | **0** in all 24 runs (two seeds × time compression 1× (production profile) and 10× (demo profile) × six variants: 5 request types at 24 / 0 / 200 background requests, 3 and 2 types at 24, and the error code stripped) | `npm run sim -- --check` |
 | Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` (raw output: `evidence/sim-check-run.txt`) |
 | Recall with the error code stripped from every request (seed A / seed B) | **80.6 % / 65.3 %**, still 0 false folds | `npm run sim -- --check` (`nocode` rows) |
-| Offline compute, p50 / p95 | review 66.7 / 80.6 ms, executor drain 106 / 113.1 ms | `npm run bench` |
+| Offline compute, p50 / p95 | review 64 / 67.5 ms, executor drain 103 / 105.2 ms | `npm run bench` |
 | Store contract (13 cases) on a real SQL engine | the same cases run against the in-memory store and TiDB (MySQL-compatible); the TiDB run is skipped by `npm test` | `npm run test:tidb` (needs Docker) |
 
 The scorer thresholds were tuned on the fixture, so the independent checks are the second seed and the live storm still
