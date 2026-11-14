@@ -1,5 +1,6 @@
-# npm run sim -- --check — raw output, 2026-11-14, tree = the commit that adds this file (parent 7295364)
+# npm run sim -- --check — raw output, 2026-11-14, tree = 45cd3fd (P7 final run)
 # reproduce: npm run sim -- --check   (the demo video's proof card shows these rows, columns selected)
+
 
 > floodgate@0.1.0 sim
 > tsx scripts/sim-decoy-storm.ts --check
