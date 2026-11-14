@@ -1,6 +1,6 @@
 import { invoke } from '@forge/bridge';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { approvedFolds, compareKeys, foldAt, gateRefused, keySetHash } from './fold';
+import { approvedFolds, compareKeys, foldAt, gateRefused, isPaused, keySetHash } from './fold';
 import { gaugeScale } from './gauge';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
@@ -786,6 +786,7 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
   const [items, setItems] = useState<LogItem[]>([]);
   const [j, setJ] = useState(job);
   const [err, setErr] = useState<string | null>(null);
+  const reload = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -797,6 +798,9 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
           if (r.job.terminal && live) void onChange();
         })
         .catch((e: unknown) => alive && setErr(errText(e)));
+    reload.current = async () => {
+      await load();
+    };
     void load();
     const t = live ? setInterval(load, LOG_POLL_MS) : undefined;
     return () => {
@@ -807,7 +811,7 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
 
   const control = (op: string) =>
     call('jobControl', { jobId: j.jobId, op })
-      .then(onChange)
+      .then(() => Promise.all([onChange(), reload.current()])) // the button flips now, not at the next poll
       .catch((e: unknown) => setErr(errText(e)));
   const pct = j.total ? Math.round((100 * (j.done + j.skipped + j.failed)) / j.total) : 0;
   const lines = [...items].sort((a, b) => b.atMs - a.atMs).slice(0, 40);
@@ -816,7 +820,7 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
     <div className="log">
       <div className="log-head">
         <span className="log-title">
-          {title} · {j.status.toLowerCase()}
+          {title} · {isPaused(j) ? 'paused' : j.status.toLowerCase()}
         </span>
         {j.kind === 'FOLD' ? (
           <span className="log-count">
@@ -851,7 +855,7 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
               Stopped: {j.blockedReason ?? 'Floodgate needs something it cannot fix itself.'} Fix it, then Resume, or Cancel to end this job.
             </span>
           )}
-          {j.status === 'PAUSED' ? <button onClick={() => control('resume')}>Resume</button> : <button onClick={() => control('pause')}>Pause</button>}
+          {isPaused(j) ? <button onClick={() => control('resume')}>Resume</button> : <button onClick={() => control('pause')}>Pause</button>}
           <button className="subtle" onClick={() => control('cancel')}>
             Cancel the rest
           </button>

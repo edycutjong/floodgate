@@ -1,6 +1,6 @@
 /** The browser's fold set and hash agree with the server's, on every threshold step over the decoy fixture. */
 import { describe, expect, it } from 'vitest';
-import { approvedFolds, foldAt, keySetHash as uiHash, gateRefused } from '../static/queue-page/src/fold';
+import { approvedFolds, foldAt, isPaused, keySetHash as uiHash, gateRefused } from '../static/queue-page/src/fold';
 import { foldFromSnapshot } from '../src/flow/preview';
 import { keySetHash } from '../src/core/plan';
 import { computePreview } from '../src/flow/preview';
@@ -42,5 +42,9 @@ describe('storm card fold logs', () => {
       { jobId: 'close-1', kind: 'CASCADE', status: 'APPROVED', approvedBy: 'lead-1' },
     ];
     expect(approvedFolds(jobs).map((j) => j.jobId)).toEqual(['fold-1']);
+    // and a running fold a person paused offers Resume: pauseJob sets pausedBy and leaves the status alone
+    expect(isPaused({ status: 'RUNNING', pausedBy: 'lead-1' })).toBe(true);
+    expect(isPaused({ status: 'PAUSED', pausedBy: 'floodgate' })).toBe(true);
+    expect(isPaused({ status: 'RUNNING', pausedBy: null })).toBe(false);
   });
 });

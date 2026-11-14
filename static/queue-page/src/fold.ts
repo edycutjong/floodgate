@@ -37,3 +37,11 @@ export async function keySetHash(keys: Iterable<string>): Promise<string> {
 export function approvedFolds<T extends { kind: string; approvedBy: string | null }>(jobs: readonly T[]): T[] {
   return jobs.filter((j) => j.kind === 'FOLD' && j.approvedBy !== null);
 }
+
+/**
+ * A job a person paused keeps its status (APPROVED/RUNNING) and carries `pausedBy`; Floodgate's own parks and backoffs
+ * set status PAUSED. Either way the keeper's log says "paused" and offers Resume, never a Pause that does nothing.
+ */
+export function isPaused(j: { status: string; pausedBy?: string | null }): boolean {
+  return j.status === 'PAUSED' || Boolean(j.pausedBy);
+}
