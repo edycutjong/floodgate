@@ -1,6 +1,7 @@
 import { invoke } from '@forge/bridge';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { approvedFolds, compareKeys, foldAt, gateRefused, keySetHash } from './fold';
+import { gaugeScale } from './gauge';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
 
@@ -49,6 +50,9 @@ interface State {
   canAct: boolean;
   diagnostics: boolean;
   seed: SeedView | null;
+  serviceNames?: Record<string, string>;
+  /** Set only by the local preview (scripts/preview.ts): an in-memory Jira double on a simulated clock. */
+  preview?: boolean;
   at: number;
 }
 interface Row {
@@ -100,11 +104,19 @@ interface LogItem {
 const POLL_MS = 15_000;
 const LOG_POLL_MS = 3_000;
 const SLIDER_MAX = 0.8;
+const WEAKEST = 5; // the lowest-scoring folds, shown open with their matched terms: the ones worth a second look
+const DEFAULT_REPLY =
+  "Thanks for reporting this. We know about the problem, several customers are affected, and we are working on a fix now. You don't need to send more details: we will update this request when it is fixed.";
 
 const call = <T,>(key: string, payload?: Record<string, unknown>) => invoke(key, payload) as Promise<T>;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, '');
-const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const service = (k: string) => `Request type ${k}`;
+const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** The desk's own request-type names from getState; the id stands in until they arrive (or if Jira would not say). */
+let NAMES: Record<string, string> = {};
+let PREVIEW = false;
+const service = (k: string) => NAMES[k] ?? `Request type ${k}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const LIVE_FOLD = ['APPROVED', 'RUNNING', 'PAUSED'];
 
 // ------------------------------------------------------------------ app
@@ -116,7 +128,12 @@ export function App() {
   const load = useCallback(
     () =>
       call<State>('getState')
-        .then((s) => (setState(s), setError(null)))
+        .then((s) => {
+          NAMES = s.serviceNames ?? NAMES;
+          PREVIEW = s.preview === true;
+          setState(s);
+          setError(null);
+        })
         .catch((e: unknown) => setError(errText(e))),
     [],
   );
@@ -137,6 +154,7 @@ export function App() {
             </button>
           ))}
         </nav>
+        {state?.preview && <span className="plate plate-demo preview-plate">Local preview · simulated clock · not a Jira site</span>}
       </header>
       {error && (
         <p className="fg-alert" role="alert">
@@ -147,7 +165,7 @@ export function App() {
         </p>
       )}
       {!state && !error && tab === 'storm' && <p className="muted" role="status">Reading this project's request queue…</p>}
-      {tab === 'storm' && state && <StormTab state={state} reload={load} openFirstRun={() => setTab('settings')} />}
+      {tab === 'storm' && state && <StormTab state={state} reload={load} openFirstRun={() => setTab('settings')} openHistory={() => setTab('history')} />}
       {tab === 'history' && <HistoryTab />}
       {tab === 'settings' && <SettingsTab />}
       {state?.diagnostics && <Diagnostics />}
@@ -156,24 +174,76 @@ export function App() {
 }
 
 // ------------------------------------------------------------------ S1/S2: gauges and storms
+/** The signature element: a graduated staff, the water at the live count, the painted flood line with its value on it. */
 function GaugeRow({ g, windowMin, big }: { g: Gauge; windowMin: number; big?: boolean }) {
-  const top = Math.max(g.threshold * 1.5, g.count, 1);
-  const storming = g.count >= g.threshold;
+  const { top, numerals, minors } = gaugeScale(g.count, g.threshold);
+  const over = g.count >= g.threshold;
+  const at = (n: number) => `${(100 * Math.min(n, top)) / top}%`;
   return (
-    <div className={big ? 'gauge big' : 'gauge'} aria-label={`${service(g.serviceKey)}: ${g.count} in ${windowMin} min, flood line ${g.threshold}`}>
+    <div className={`gauge${big ? ' big' : ''}${over ? ' over' : ''}`} role="img" aria-label={`${service(g.serviceKey)}: ${g.count} requests in the last ${windowMin} min, flood line at ${g.threshold}${over ? ', over the line' : ''}`}>
       <div className="gauge-name">{service(g.serviceKey)}</div>
-      <div className="gauge-channel">
-        <div className="gauge-level" style={{ width: `${(100 * g.count) / top}%` }} />
-        <div className="gauge-line" style={{ left: `${(100 * g.threshold) / top}%` }} title={`flood line ${g.threshold}`} />
+      <div className="gauge-staff" aria-hidden="true">
+        <div className="gauge-water" style={{ transform: `scaleX(${Math.min(g.count, top) / top})` }} />
+        {minors.map((n) => (
+          <i key={`m${n}`} className="tick minor" style={{ left: at(n) }} />
+        ))}
+        {numerals.map((n) => (
+          <i key={`n${n}`} className="tick" style={{ left: at(n) }} />
+        ))}
+        <div className="flood-line" style={{ left: at(g.threshold) }}>
+          <span>Flood line {g.threshold}</span>
+        </div>
       </div>
-      <div className={storming ? 'gauge-num storm' : 'gauge-num'}>
-        {g.count} <span className="muted">/ {g.threshold}</span>
+      {big && (
+        <div className="gauge-numerals" aria-hidden="true">
+          {numerals.map((n) => (
+            <span key={n} style={{ left: at(n) }}>
+              {n}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="gauge-read">
+        <b>{g.count}</b> in {windowMin} min
       </div>
     </div>
   );
 }
 
-function StormTab({ state, reload, openFirstRun }: { state: State; reload: () => Promise<unknown>; openFirstRun: () => void }) {
+/** S1 calm: the last three storms, so the page ends a closed storm on its CLOSED plate instead of an empty screen. */
+function RecentStorms({ at, openHistory }: { at: number; openHistory: () => void }) {
+  const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  useEffect(() => {
+    call<{ history: HistoryRow[] }>('getReport', {})
+      .then((r) => setRows(r.history.slice(0, 3)))
+      .catch(() => setRows([]));
+  }, [at]);
+  if (!rows?.length) return null;
+  return (
+    <section className="recent" aria-labelledby="recent-h">
+      <h3 id="recent-h" className="col-sub">
+        Recent storms
+      </h3>
+      <ul className="rows">
+        {rows.map((r) => (
+          <li key={r.stormId} className="recent-row">
+            <span className={`plate ${r.phase === 'DISMISSED' ? 'plate-watch' : 'plate-folded'}`}>{r.phase.toLowerCase()}</span>
+            <span>
+              <strong>{service(r.serviceKey)}</strong>
+              {r.isDemo ? ' (demo)' : ''} · {new Date(r.t0Ms).toLocaleDateString([], { month: 'short', day: 'numeric' })} {hhmm(r.t0Ms)} · peak {r.peakV} · {r.folded} folded
+              {r.parentKey ? ` under ${r.parentKey}` : ''}
+            </span>
+            <button className="link" onClick={openHistory}>
+              Report
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function StormTab({ state, reload, openFirstRun, openHistory }: { state: State; reload: () => Promise<unknown>; openFirstRun: () => void; openHistory: () => void }) {
   const live = state.active.filter((a) => a.storm.phase !== 'CLOSED' && a.storm.phase !== 'DISMISSED');
   const seeding = state.seed && SEEDING.includes(state.seed.step);
   return (
@@ -187,11 +257,13 @@ function StormTab({ state, reload, openFirstRun }: { state: State; reload: () =>
           </button>
         </p>
       )}
-      <p className="muted">
-        Requests per request type over the last {state.windowMin} minutes{state.demo ? ' (demo profile: the window is shortened, labelled "sped up")' : ''}. The red line is where a storm starts.
-      </p>
-      {live.length === 0 && <span className="plate watch">WATCHING</span>}
-      {state.gauges.length === 0 && <p>No requests in the window. No storm.</p>}
+      <div className="watch-head">
+        {live.length === 0 && <span className="plate plate-watch">Watching</span>}
+        <p className="muted">
+          Requests per request type in the last {state.windowMin} min{state.demo ? ' (demo profile: window shortened, sped up)' : ''}. A storm starts when the water crosses the red flood line.
+        </p>
+      </div>
+      {state.gauges.length === 0 && <p className="muted">{live.length ? `No new requests in the last ${state.windowMin} min.` : 'No requests in the window. No storm.'}</p>}
       <div className="gauges">
         {state.gauges.map((g) => (
           <GaugeRow key={g.serviceKey} g={g} windowMin={state.windowMin} big={live.some((a) => a.storm.serviceKey === g.serviceKey)} />
@@ -201,6 +273,7 @@ function StormTab({ state, reload, openFirstRun }: { state: State; reload: () =>
       {live.map((a) => (
         <StormCard key={a.storm.stormId} storm={a.storm} jobs={a.jobs} state={state} reload={reload} />
       ))}
+      {live.length === 0 && <RecentStorms at={state.at} openHistory={openHistory} />}
     </section>
   );
 }
@@ -237,9 +310,17 @@ function RovoPrompt({ storm, projectKey }: { storm: Storm; projectKey: string })
 }
 
 function bannerLine(s: Storm, windowMin: number): string {
-  const base = `${service(s.serviceKey)} · ${s.peakV} requests in ${windowMin} min`;
+  const base = `${service(s.serviceKey)} · peak ${s.peakV} requests in ${windowMin} min`;
   return s.baseline > 0 ? `${base} · ${(s.peakV / s.baseline).toFixed(0)}× normal` : `${base} · above the ${s.threshold}-request minimum · baseline: learning`;
 }
+
+const PLATE: Record<Storm['phase'], { text: string; cls: string }> = {
+  OPEN: { text: 'Storm', cls: 'plate-storm' },
+  FOLDED: { text: 'Folded', cls: 'plate-folded' },
+  CLOSING: { text: 'Closing', cls: 'plate-folded' },
+  CLOSED: { text: 'Closed', cls: 'plate-folded' },
+  DISMISSED: { text: 'Dismissed', cls: 'plate-watch' },
+};
 
 function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView[]; state: State; reload: () => Promise<unknown> }) {
   const [reviewing, setReviewing] = useState(false);
@@ -247,7 +328,7 @@ function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView
   const fold = approvedFolds(jobs);
   const runningFold = fold.find((j) => LIVE_FOLD.includes(j.status));
   const cascade = jobs.find((j) => j.kind === 'CASCADE' && j.status !== 'DISMISSED');
-  const plate = storm.phase === 'OPEN' ? 'STORM' : storm.phase === 'FOLDED' ? 'FOLDED' : storm.phase === 'CLOSING' ? 'CLOSING' : storm.phase;
+  const plate = PLATE[storm.phase];
 
   const act = async (fn: () => Promise<unknown>) => {
     setErr(null);
@@ -260,25 +341,24 @@ function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView
   };
 
   return (
-    <article className="storm">
+    <article className="storm-card">
       <div className="storm-head">
-        <span className={`plate ${plate === 'STORM' ? 'storm' : 'after'}`}>{plate}</span>
-        <span className="banner">{bannerLine(storm, state.windowMin)}</span>
-        {storm.isDemo && <span className="plate demo">DEMO STORM · SPED UP</span>}
+        <span className={`plate ${plate.cls}`}>{plate.text}</span>
+        <h2 className="banner">{bannerLine(storm, state.windowMin)}</h2>
+        {storm.isDemo && <span className="plate plate-demo">Demo storm · sped up</span>}
       </div>
-      <p className="muted">
+      <p className="muted storm-times">
         Started {hhmmss(storm.t0Ms)} · detected {hhmmss(storm.detectedMs)} · {storm.activity === 'ACTIVE' ? 'still arriving' : 'subsided'}
         {storm.parentKey ? ` · internal incident ${storm.parentKey}` : ''}
       </p>
       {err && <p className="fg-alert" role="alert">{err}</p>}
-      <RovoPrompt storm={storm} projectKey={state.project.key} />
 
       {fold.map((j) => (
-        <KeeperLog key={j.jobId} job={j} title="Fold" live={LIVE_FOLD.includes(j.status)} canAct={state.canAct} onChange={reload} />
+        <KeeperLog key={j.jobId} job={j} title="Fold" live={LIVE_FOLD.includes(j.status)} canAct={state.canAct} onChange={reload} parentKey={storm.parentKey} />
       ))}
 
       {cascade && cascade.status === 'PROPOSED' && <ProposedClose storm={storm} job={cascade} canAct={state.canAct} act={act} />}
-      {cascade && cascade.status !== 'PROPOSED' && <KeeperLog job={cascade} title="Close" live={!cascade.terminal} canAct={state.canAct} onChange={reload} />}
+      {cascade && cascade.status !== 'PROPOSED' && <KeeperLog job={cascade} title="Close" live={!cascade.terminal} canAct={state.canAct} onChange={reload} parentKey={storm.parentKey} />}
 
       {state.canAct && storm.phase === 'OPEN' && !runningFold && !reviewing && (
         <div className="actions">
@@ -290,7 +370,7 @@ function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView
           </button>
         </div>
       )}
-      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !reviewing && (
+      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !reviewing && cascade && (
         <div className="actions">
           <button className="subtle" onClick={() => setReviewing(true)}>
             Review new arrivals
@@ -307,7 +387,20 @@ function StormCard({ storm, jobs, state, reload }: { storm: Storm; jobs: JobView
           }}
         />
       )}
-      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !cascade && <ResolveIncident storm={storm} act={act} />}
+      {state.canAct && storm.phase === 'FOLDED' && !runningFold && !cascade && (
+        <ResolveIncident
+          storm={storm}
+          act={act}
+          secondary={
+            reviewing ? null : (
+              <button className="subtle" onClick={() => setReviewing(true)}>
+                Review new arrivals
+              </button>
+            )
+          }
+        />
+      )}
+      {storm.phase !== 'CLOSED' && <RovoPrompt storm={storm} projectKey={state.project.key} />}
     </article>
   );
 }
@@ -325,6 +418,11 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const replyTouched = useRef(false); // the lead's own words are never replaced by a default or a proposal
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+  }, [confirming]);
 
   useEffect(() => {
     setP(null);
@@ -343,7 +441,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
         setSugg(x.proposal?.suggestions ?? []);
         setVariants((cur) => ({ ...(x.proposal?.variants ?? {}), ...(same ? cur : {}) }));
         proposalSeen.current = x.proposal?.jobId ?? null;
-        setReply((cur) => cur || x.proposal?.reply || '');
+        if (!replyTouched.current) setReply(x.proposal?.reply || DEFAULT_REPLY);
       })
       .catch((e: unknown) => !stale && setErr(errText(e)));
     return () => {
@@ -407,15 +505,58 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   };
 
   if (err && !p) return <p className="fg-alert" role="alert">{err}</p>;
-  if (!p || !view) return <p className="muted">Reading the storm window and scoring every request…</p>;
+  if (!p || !view) return <p className="muted" role="status">Reading the storm window and scoring every request…</p>;
   const others = gauges.filter((g) => g.serviceKey !== storm.serviceKey);
   const refusedN = view.gate.length + view.scored.length + view.mine.length;
+  const weakest = [...view.fold].sort((a, b) => a.score - b.score || compareKeys(a.key, b.key)).slice(0, WEAKEST);
+  const firstOrg = view.byOrg.keys().next().value as string | undefined;
+  const canApprove = reply.trim().length > 0 && view.fold.length > 0;
+  const exclude = (key: string) => setExcluded((cur) => new Set([...cur, key]));
+
+  const foldRow = (r: Row, evidence: boolean) => (
+    <li key={r.key} className="row" title={r.matched.length ? `Matched: ${r.matched.join(' · ')}` : undefined}>
+      <code className="key">{r.key}</code>
+      <span className="sum">{r.summary}</span>
+      <code className="score">{r.score.toFixed(2)}</code>
+      <button className="row-act" aria-label={`Exclude ${r.key}`} onClick={() => exclude(r.key)}>
+        Exclude
+      </button>
+      {evidence && r.matched.length > 0 && <span className="row-note muted">matched {r.matched.slice(0, 5).join(' · ')}</span>}
+      {sugg
+        .filter((q) => q.issueKey === r.key && q.state === 'PENDING')
+        .map((q) => (
+          <span key={q.issueKey} className="row-note rovo-note">
+            Rovo suggests excluding: {q.reason}{' '}
+            <button className="link" aria-label={`Accept Rovo's suggestion: exclude ${r.key}`} onClick={() => void decide(r.key, true)}>
+              Accept
+            </button>{' '}
+            <button className="link" aria-label={`Keep ${r.key} in the fold`} onClick={() => void decide(r.key, false)}>
+              Keep
+            </button>
+          </span>
+        ))}
+      {sugg.some((q) => q.issueKey === r.key && q.state === 'KEPT') && <span className="row-note muted">Rovo suggested excluding this; you kept it</span>}
+    </li>
+  );
 
   return (
     <div className="review">
-      <h2 className="headline">
-        <span className="after-ink">{view.fold.length} fold</span> · <span className="refused-ink">{refusedN} refused</span>
-      </h2>
+      <div className="review-head">
+        <h3 className="headline">
+          <span>{view.fold.length} fold</span> <span className="dot">·</span> <span className="refused-ink">{refusedN} refused</span>
+        </h3>
+        <label className="slider">
+          <span>
+            Similarity threshold <strong>{s.toFixed(2)}</strong>
+          </span>
+          <input type="range" min={p.sFoldFloor} max={SLIDER_MAX} step={0.01} value={s} onChange={(e) => setS(Number(e.target.value))} />
+          <span className="muted">The gate never moves: the score can only refuse inside it.</span>
+        </label>
+      </div>
+      <p className="muted review-sum">
+        {plural(view.fold.length + refusedN, 'request')} reviewed: the gate refused {view.gate.length}, the similarity score refused {view.scored.length} below {s.toFixed(2)}
+        {view.mine.length ? `, you excluded ${view.mine.length}` : ''}.
+      </p>
       {p.proposal && (
         <p className="proposal" role="status">
           <strong>Rovo proposed this fold{p.proposal.atMs ? ` at ${new Date(p.proposal.atMs).toISOString().slice(11, 16)} UTC` : ''}.</strong> It drafted the reply below and flagged {view.visibleSugg.length} request{view.visibleSugg.length === 1 ? '' : 's'} in this fold to take out. It can only remove requests,
@@ -430,8 +571,8 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
         </p>
       )}
       {others.length > 0 && (
-        <p className="sigma">
-          Possibly this incident, filed under{' '}
+        <fieldset className="sigma">
+          <legend>Possibly the same incident, filed under another request type. Include?</legend>
           {others.map((g) => (
             <label key={g.serviceKey}>
               <input
@@ -441,87 +582,94 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
               />{' '}
               {service(g.serviceKey)} ({g.count})
             </label>
-          ))}{' '}
-          — include?
-        </p>
+          ))}
+        </fieldset>
       )}
-      <label className="slider">
-        Similarity threshold <strong>{s.toFixed(2)}</strong>
-        <input type="range" min={p.sFoldFloor} max={SLIDER_MAX} step={0.01} value={s} onChange={(e) => setS(Number(e.target.value))} />
-        <span className="muted">The gate column never moves: the score can only refuse inside it.</span>
-      </label>
 
       <div className="cols">
-        <div>
-          <h3>Fold ({view.fold.length})</h3>
-          {[...view.byOrg.entries()].map(([org, rows]) => (
-            <details key={org} open>
+        <section aria-labelledby="fold-h">
+          <h4 id="fold-h" className="col-h">
+            Fold <span className="count">{view.fold.length}</span>
+          </h4>
+          {weakest.length > 0 && (
+            <details className="group" open>
               <summary>
-                {org} · {rows.length}
+                Lowest scores <span className="muted">· check these first</span>
               </summary>
-              <ul className="rows">
-                {rows
-                  .sort((a, b) => compareKeys(a.key, b.key))
-                  .map((r) => (
-                    <li key={r.key}>
-                      <code>{r.key}</code> <span className="sum">{r.summary}</span> <span className="muted">{r.matched.slice(0, 4).join(' · ')}</span> <code>{r.score.toFixed(2)}</code>{' '}
-                      <button className="link" aria-label={`Exclude ${r.key}`} onClick={() => setExcluded(new Set([...excluded, r.key]))}>
-                        Exclude
-                      </button>
-                      {sugg.filter((q) => q.issueKey === r.key && q.state === 'PENDING').map((q) => (
-                        <span key={q.issueKey} className="rovo-note">
-                          {' '}
-                          Rovo suggests excluding: {q.reason}{' '}
-                          <button className="link" aria-label={`Accept Rovo's suggestion: exclude ${r.key}`} onClick={() => void decide(r.key, true)}>
-                            Accept
-                          </button>{' '}
-                          <button className="link" aria-label={`Keep ${r.key} in the fold`} onClick={() => void decide(r.key, false)}>
-                            Keep
-                          </button>
-                        </span>
-                      ))}
-                      {sugg.some((q) => q.issueKey === r.key && q.state === 'KEPT') && <span className="muted"> · Rovo suggested excluding this; you kept it</span>}
-                    </li>
-                  ))}
-              </ul>
+              <ul className="rows">{weakest.map((r) => foldRow(r, true))}</ul>
             </details>
-          ))}
-        </div>
-        <div>
-          <h3>Refused ({refusedN})</h3>
-          <h4>Gate (fixed)</h4>
-          <RefusedRows rows={view.gate} />
-          <h4>Score</h4>
-          <RefusedRows rows={view.scored.map((r) => ({ ...r, chip: r.chip ?? `Not similar enough (${r.score.toFixed(2)} < ${s.toFixed(2)})` }))} />
+          )}
+          {[...view.byOrg.entries()].map(([org, rows]) => {
+            const sc = rows.map((r) => r.score);
+            return (
+              <details key={org} className="group">
+                <summary>
+                  {org} <span className="muted">· {plural(rows.length, 'request')} · scores {Math.min(...sc).toFixed(2)}–{Math.max(...sc).toFixed(2)}</span>
+                </summary>
+                <ul className="rows">{[...rows].sort((a, b) => compareKeys(a.key, b.key)).map((r) => foldRow(r, false))}</ul>
+              </details>
+            );
+          })}
+        </section>
+        <section aria-labelledby="refused-h">
+          <h4 id="refused-h" className="col-h">
+            Refused <span className="count refused-ink">{refusedN}</span>
+          </h4>
+          <p className="col-sub">Gate · fixed</p>
+          <RefusedGroups rows={view.gate} t0Ms={storm.t0Ms} />
+          <p className="col-sub">Similarity score · moves with the threshold</p>
+          <RefusedGroups rows={view.scored.map((r) => ({ ...r, chip: r.chip ?? `Not similar enough (${r.score.toFixed(2)} < ${s.toFixed(2)})` }))} t0Ms={storm.t0Ms} threshold={s} />
           {view.mine.length > 0 && (
             <>
-              <h4>Excluded by you</h4>
+              <p className="col-sub">Excluded by you</p>
               <ul className="rows">
                 {view.mine.map((r) => (
-                  <li key={r.key}>
-                    <code>{r.key}</code> <span className="sum">{r.summary}</span>
-                    {sugg.some((q) => q.issueKey === r.key && q.state === 'ACCEPTED') ? <span className="muted"> · on Rovo's suggestion, accepted by you</span> : null}{' '}
+                  <li key={r.key} className="row">
+                    <code className="key">{r.key}</code>
+                    <span className="sum">{r.summary}</span>
+                    <span />
                     <button
-                      className="link"
+                      className="row-act"
                       aria-label={`Put ${r.key} back in the fold`}
                       onClick={() => (sugg.some((q) => q.issueKey === r.key) ? void decide(r.key, false) : setExcluded(new Set([...excluded].filter((k) => k !== r.key))))}
                     >
                       Put back
                     </button>
+                    {sugg.some((q) => q.issueKey === r.key && q.state === 'ACCEPTED') && <span className="row-note muted">on Rovo&apos;s suggestion, accepted by you</span>}
                   </li>
                 ))}
               </ul>
             </>
           )}
-        </div>
+        </section>
       </div>
 
-      <div className="composer">
-        <h3>Reply every folded customer gets, on their own request</h3>
-        <textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="We know sign-in is failing for some customers and are working on a fix. No need to send more details." />
+      <section className="composer" aria-labelledby="reply-h">
+        <h4 id="reply-h" className="col-h">
+          Reply every folded customer gets, on their own request
+        </h4>
+        <div className="composer-grid">
+          <textarea
+            rows={5}
+            aria-labelledby="reply-h"
+            value={reply}
+            onChange={(e) => {
+              replyTouched.current = true;
+              setReply(e.target.value);
+            }}
+          />
+          <div className="portal-card" aria-label="What one customer sees">
+            <div className="portal-who">What a customer{firstOrg ? ` at ${firstOrg}` : ''} sees on their own request</div>
+            <p>{reply.trim() || 'Write the reply first.'}</p>
+            <p className="portal-ref">
+              <code>Ref FG-</code>
+              <em>job id, added at Approve</em>
+            </p>
+          </div>
+        </div>
         {Object.keys(variants).some((org) => view.fold.some((r) => r.orgIds.includes(org))) && (
           <div className="variants">
-            <h4>Replies written for one organization</h4>
+            <p className="col-sub">Replies written for one organization</p>
             {Object.keys(variants).filter((org) => view.fold.some((r) => r.orgIds.includes(org))).map((org) => (
               <label key={org}>
                 {(() => {
@@ -534,37 +682,36 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
             <span className="muted">Each goes only to requests of that one organization. Everyone else gets the reply above.</span>
           </div>
         )}
-        <div className="portal-card" aria-label="What one customer sees">
-          <div className="muted">What one customer sees on their own request</div>
-          <p>{reply || '…'}</p>
-          <p className="muted">
-            <code>Ref FG-</code>
-            <em>job id, added at Approve</em>
-          </p>
-        </div>
-      </div>
+      </section>
       {err && <p className="fg-alert" role="alert">{err}</p>}
-      <div className="actions">
-        <button className="primary" disabled={!reply.trim() || view.fold.length === 0} onClick={() => setConfirming(true)}>
-          Approve fold…
-        </button>
-        <button className="subtle" onClick={() => void onDone()}>
-          Cancel
-        </button>
-      </div>
-      {confirming && (
-        <div className="dialog" role="dialog" aria-modal="true" aria-label="Approve fold">
-          <p>
+      {!confirming ? (
+        <div className="decide">
+          <p className="decide-sum">
+            {plural(view.fold.length, 'request')} from {plural(view.orgs, 'organization')} get your reply on their own request. {refusedN} refused stay in your queue, untouched.
+          </p>
+          <div className="actions">
+            <button className="primary" disabled={!canApprove} onClick={() => setConfirming(true)}>
+              Approve fold…
+            </button>
+            <button className="subtle" onClick={() => void onDone()}>
+              Cancel
+            </button>
+            {!reply.trim() && view.fold.length > 0 && <span className="muted">Write the reply first.</span>}
+          </div>
+        </div>
+      ) : (
+        <div className="confirm" role="group" aria-labelledby="confirm-q">
+          <p id="confirm-q">
             Fold {view.fold.length} requests under a new internal incident? {view.fold.length} requests from {view.orgs} organization{view.orgs === 1 ? '' : 's'} get the reply below on their own request. {refusedN}{' '}
             refused stay in your queue.
           </p>
           <blockquote>{reply}</blockquote>
           <div className="actions">
-            <button className="primary" disabled={busy} onClick={approve}>
+            <button ref={confirmRef} className="primary" disabled={busy} onClick={approve}>
               {busy ? 'Approving…' : 'Approve fold'}
             </button>
             <button className="subtle" onClick={() => setConfirming(false)}>
-              Cancel
+              Back
             </button>
           </div>
         </div>
@@ -573,23 +720,68 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
   );
 }
 
-function RefusedRows({ rows }: { rows: Row[] }) {
-  if (!rows.length) return <p className="muted">None.</p>;
+const REASON: Record<string, string> = {
+  BEFORE_STORM: 'Opened before the storm began',
+  LINKED: 'Already linked to an issue',
+  CLOSED: 'Already resolved',
+  SERVICE: 'Another request type',
+  OPTED_OUT: 'Marked do-not-fold by an agent',
+  NOT_CUSTOMER: "Internal request, not a customer's",
+  NOT_SIMILAR: 'Not similar enough',
+};
+
+/** Refusals grouped by their reason: each group is one stamp with a count; open it to see every request and its own stamp. */
+function RefusedGroups({ rows, t0Ms, threshold }: { rows: Row[]; t0Ms: number; threshold?: number }) {
+  if (!rows.length) return <p className="muted none">None.</p>;
+  const groups = new Map<string, Row[]>();
+  for (const r of [...rows].sort((a, b) => compareKeys(a.key, b.key))) {
+    const code = r.code ?? 'NOT_SIMILAR';
+    groups.set(code, [...(groups.get(code) ?? []), r]);
+  }
+  const label = (code: string) =>
+    code === 'BEFORE_STORM' ? `${REASON[code]} (${hhmm(t0Ms)})` : code === 'NOT_SIMILAR' && threshold !== undefined ? `${REASON[code]} (below ${threshold.toFixed(2)})` : (REASON[code] ?? code);
+  // A request's own stamp: the server's chip, except times, which read in the viewer's own clock like the rest of the page.
+  const stamp = (r: Row) => (r.code === 'BEFORE_STORM' ? label('BEFORE_STORM') : (r.chip ?? r.code ?? ''));
   return (
-    <ul className="rows">
-      {[...rows]
-        .sort((a, b) => compareKeys(a.key, b.key))
-        .map((r) => (
-          <li key={r.key}>
-            <code>{r.key}</code> <span className="sum">{r.summary}</span> <span className="stamp">{r.chip ?? r.code}</span>
-          </li>
-        ))}
-    </ul>
+    <div className="refused">
+      {[...groups.entries()].map(([code, rs]) => (
+        <details key={code} className="group">
+          <summary>
+            <span className="stamp">{label(code)}</span> <span className="muted">· {rs.length}</span>
+          </summary>
+          <ul className="rows">
+            {rs.map((r) => (
+              <li key={r.key} className="row refused-row">
+                <code className="key">{r.key}</code>
+                <span className="sum">{r.summary}</span>
+                {code !== 'BEFORE_STORM' && code !== 'CLOSED' && <span className="row-note stamp">{stamp(r)}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </div>
   );
 }
 
 // ------------------------------------------------------------------ S5/S7: keeper's log
-function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title: string; live: boolean; canAct: boolean; onChange: () => Promise<unknown> }) {
+/** One ruled line of the keeper's log: what has happened to this request so far, in the order the executor does it. */
+function logStep(i: LogItem, kind: JobView['kind'], parentKey: string | null): string {
+  const fold: Record<string, string> = {
+    PENDING: 'queued',
+    LINKED: 'linked',
+    REPLIED: 'linked · replied',
+    TRANSITIONED: 'linked · replied · waiting',
+    DONE: `linked · replied · waiting on ${parentKey ?? 'the incident'}`,
+  };
+  const close: Record<string, string> = { PENDING: 'queued', REPLIED: 'fix note posted', TRANSITIONED: 'fix note posted · resolved', DONE: 'fix note posted · resolved' };
+  if (i.step === 'HELD_UNKNOWN') return 'confirming with Jira';
+  if (i.step === 'SKIPPED') return `skipped${i.skipReason ? ` — ${i.skipReason}` : ''}`;
+  if (i.step === 'FAILED') return `failed${i.error ? ` — ${i.error}` : ''}`;
+  return (kind === 'FOLD' ? fold : close)[i.step] ?? i.step.toLowerCase().replace('_', ' ');
+}
+
+function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: JobView; title: string; live: boolean; canAct: boolean; onChange: () => Promise<unknown>; parentKey: string | null }) {
   const [items, setItems] = useState<LogItem[]>([]);
   const [j, setJ] = useState(job);
   const [err, setErr] = useState<string | null>(null);
@@ -618,24 +810,36 @@ function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title
       .catch((e: unknown) => setErr(errText(e)));
   const pct = j.total ? Math.round((100 * (j.done + j.skipped + j.failed)) / j.total) : 0;
   const lines = [...items].sort((a, b) => b.atMs - a.atMs).slice(0, 40);
+  const waiting = j.total - j.done;
   return (
     <div className="log">
       <div className="log-head">
-        <strong>
+        <span className="log-title">
           {title} · {j.status.toLowerCase()}
-        </strong>{' '}
-        <span className="after-ink">{j.done} done</span> · {j.skipped} skipped · {j.failed} failed · of {j.total}
-        <div className="bar">
-          <div style={{ width: `${pct}%` }} />
-        </div>
+        </span>
+        {j.kind === 'FOLD' ? (
+          <span className="log-count">
+            Awaiting first reply <b>{j.total}</b> → <b className={waiting === 0 ? 'after-ink' : undefined}>{waiting}</b>
+          </span>
+        ) : (
+          <span className="log-count">
+            Closed <b className={j.done === j.total ? 'after-ink' : undefined}>{j.done}</b> of <b>{j.total}</b>
+          </span>
+        )}
+        <span className="muted">
+          {j.done} done · {j.skipped} skipped · {j.failed} failed
+        </span>
+      </div>
+      <div className="bar" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       {err && <p className="fg-alert">{err}</p>}
       <ol className="log-lines">
         {lines.map((i) => (
           <li key={i.key}>
-            <code>{hhmmss(i.atMs)}</code> <code>{i.key}</code> {i.step === 'HELD_UNKNOWN' ? 'confirming' : i.step.toLowerCase().replace('_', ' ')}
-            {i.skipReason ? ` — ${i.skipReason}` : ''}
-            {i.error ? ` — ${i.error}` : ''}
+            <span className="t">{hhmmss(i.atMs)}</span>
+            <span className="k">{i.key}</span>
+            <span className={i.step === 'DONE' ? 'v done' : i.step === 'FAILED' ? 'v failed' : 'v'}>{logStep(i, j.kind, parentKey)}</span>
           </li>
         ))}
       </ol>
@@ -658,7 +862,7 @@ function KeeperLog({ job, title, live, canAct, onChange }: { job: JobView; title
 }
 
 // ------------------------------------------------------------------ S6/S7: resolve and proposed close
-function ResolveIncident({ storm, act }: { storm: Storm; act: (fn: () => Promise<unknown>) => Promise<void> }) {
+function ResolveIncident({ storm, act, secondary }: { storm: Storm; act: (fn: () => Promise<unknown>) => Promise<void>; secondary?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('The incident behind your request is fixed. Please try again; if anything still looks wrong, reply here and we will pick it up.');
   if (!open)
@@ -667,6 +871,7 @@ function ResolveIncident({ storm, act }: { storm: Storm; act: (fn: () => Promise
         <button className="primary" onClick={() => setOpen(true)}>
           Resolve incident…
         </button>
+        {secondary}
       </div>
     );
   return (
@@ -757,7 +962,9 @@ function HistoryTab() {
         <tbody>
           {rows.map((r) => (
             <tr key={r.stormId}>
-              <td>{new Date(r.t0Ms).toLocaleString()}</td>
+              <td>
+                {new Date(r.t0Ms).toLocaleDateString([], { month: 'short', day: 'numeric' })} {hhmm(r.t0Ms)}
+              </td>
               <td>
                 {service(r.serviceKey)}
                 {r.isDemo ? ' (demo)' : ''}
@@ -790,10 +997,12 @@ function ReportView({ stormId }: { stormId: string }) {
     <div className="report">
       <h3>Storm report</h3>
       <ul>
-        <li>Detected {new Date(r.storm.detectedMs).toLocaleString()} (started {hhmmss(r.storm.t0Ms)})</li>
+        <li>
+          Detected {new Date(r.storm.detectedMs).toLocaleDateString([], { month: 'short', day: 'numeric' })} {hhmmss(r.storm.detectedMs)} (started {hhmmss(r.storm.t0Ms)})
+        </li>
         {r.fold.map((f, i) => (
           <li key={i}>
-            Fold {i + 1}: {f.done} folded, {f.skipped} skipped, {f.failed} failed · approve → done in {secs(f.durationMs)} (measured)
+            Fold {i + 1}: {f.done} folded, {f.skipped} skipped, {f.failed} failed · approve → done in {secs(f.durationMs)} {PREVIEW ? '(simulated clock, not a measurement)' : '(measured)'}
           </li>
         ))}
         {r.cascade && (

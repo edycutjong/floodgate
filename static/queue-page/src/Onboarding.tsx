@@ -3,6 +3,7 @@
  * email, the seeding progress plate (every step with a count, Retry on a failure) and "Remove demo data".
  */
 import { invoke } from '@forge/bridge';
+import { Mark, type MarkKind } from './Mark';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface SeedView {
@@ -90,7 +91,7 @@ export function FirstRun() {
         {o.checks.map((c) => (
           <li key={c.id}>
             <span className={c.ok === true ? 'tick ok' : c.ok === false ? 'tick bad' : 'tick wait'} aria-label={c.ok === true ? 'passed' : c.ok === false ? 'needs a fix' : 'not checked yet'}>
-              {c.ok === true ? '✓' : c.ok === false ? '✗' : '…'}
+              <Mark kind={c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'wait'} />
             </span>
             <div>
               <strong>{c.title}</strong>
@@ -158,7 +159,7 @@ export function FirstRun() {
   );
 }
 
-/** The progress plate: every step with a count and a ✓ — never a spinner without a number. */
+/** The progress plate: every step with a count and a mark — never a spinner without a number. */
 export function SeedPlate({ seed, compact }: { seed: SeedView; compact?: boolean }) {
   const order = ['PREFLIGHT', 'ORGS', 'CUSTOMERS', 'PROBE', 'PHASE1', 'GAP', 'PHASE2', 'DONE'];
   const at = seed.step === 'FAILED' ? order.indexOf(seed.failedStep ?? 'PREFLIGHT') : order.indexOf(seed.step);
@@ -168,31 +169,32 @@ export function SeedPlate({ seed, compact }: { seed: SeedView; compact?: boolean
   const g = Math.min(Math.max(0, posted - phase1), gap);
   const p2 = Math.max(0, posted - phase1 - gap);
   const elapsed = Date.now() - seed.startedMs;
-  const mark = (s: string) => (done(s) ? '✓' : seed.step === 'FAILED' && order[at] === s ? '✗' : order[at] === s ? '›' : '·');
+  const kind = (s: string): MarkKind => (done(s) ? 'ok' : seed.step === 'FAILED' && order[at] === s ? 'bad' : order[at] === s ? 'now' : 'wait');
+  const mark = (s: string) => <Mark kind={kind(s)} />;
   if (seed.step === 'REMOVING') return <p className="plate-line">Removing demo data… {seed.removed} demo issues deleted so far.</p>;
   return (
     <div className={compact ? 'seed-plate compact' : 'seed-plate'} aria-live="polite">
       <div className="seed-head">
-        <span className="plate demo">{seed.step === 'DONE' ? 'Demo storm seeded' : seed.step === 'FAILED' ? 'Seeding stopped' : 'Seeding demo storm'}</span>
+        <span className="plate plate-demo">{seed.step === 'DONE' ? 'Demo storm seeded' : seed.step === 'FAILED' ? 'Seeding stopped' : 'Seeding demo storm'}</span>
         <span className="muted">
           {mmss(elapsed)} since Seed · arrivals {seed.compression}× faster
         </span>
       </div>
       <ol className="seed-steps">
         <li>
-          <span className="tick">{mark('CUSTOMERS')}</span> Setup: organizations {seed.setup.orgs}/{seed.setup.orgsTotal} · customers {seed.setup.customers}/{seed.setup.customersTotal}
+          <span className={`tick ${kind('CUSTOMERS')}`}>{mark('CUSTOMERS')}</span> Setup: organizations {seed.setup.orgs}/{seed.setup.orgsTotal} · customers {seed.setup.customers}/{seed.setup.customersTotal}
         </li>
         <li>
-          <span className="tick">{mark('PROBE')}</span> Identity probe: a request raised as a demo customer {seed.setup.probe ? 'reads back as that customer' : ''}
+          <span className={`tick ${kind('PROBE')}`}>{mark('PROBE')}</span> Identity probe: a request raised as a demo customer {seed.setup.probe ? 'reads back as that customer' : ''}
         </li>
         <li>
-          <span className="tick">{mark('PHASE1')}</span> Phase 1, a normal day: {p1}/{phase1} requests
+          <span className={`tick ${kind('PHASE1')}`}>{mark('PHASE1')}</span> Phase 1, a normal day: {p1}/{phase1} requests
         </li>
         <li>
-          <span className="tick">{mark('GAP')}</span> The gap, the gauge sits calm: {g}/{gap}
+          <span className={`tick ${kind('GAP')}`}>{mark('GAP')}</span> The gap, the gauge sits calm: {g}/{gap}
         </li>
         <li>
-          <span className="tick">{mark('PHASE2')}</span> Phase 2, the storm: {p2}/{phase2} requests{seed.step === 'PHASE2' ? ', the gauge climbs toward the flood line' : ''}
+          <span className={`tick ${kind('PHASE2')}`}>{mark('PHASE2')}</span> Phase 2, the storm: {p2}/{phase2} requests{seed.step === 'PHASE2' ? ', the gauge climbs toward the flood line' : ''}
         </li>
       </ol>
       {!compact && seed.mapping && (
