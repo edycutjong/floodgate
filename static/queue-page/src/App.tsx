@@ -662,8 +662,7 @@ function Review({ storm, gauges, onDone }: { storm: Storm; gauges: Gauge[]; onDo
             <div className="portal-who">What a customer{firstOrg ? ` at ${firstOrg}` : ''} sees on their own request</div>
             <p>{reply.trim() || 'Write the reply first.'}</p>
             <p className="portal-ref">
-              <code>Ref FG-</code>
-              <em>job id, added at Approve</em>
+              <code>Ref FG-…</code> <em>Each reply ends with this job reference; its id is set when you approve.</em>
             </p>
           </div>
         </div>
