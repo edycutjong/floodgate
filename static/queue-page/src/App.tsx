@@ -1,6 +1,6 @@
 import { invoke } from '@forge/bridge';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { approvedFolds, closeStepText, compareKeys, foldAt, gateRefused, isPaused, keySetHash, skipText } from './fold';
+import { approvedFolds, closeStepText, compareKeys, foldAt, gateRefused, isPaused, keySetHash, logOrder, skipText } from './fold';
 import { gaugeScale } from './gauge';
 import { FirstRun, SEEDING, SeedPlate, type SeedView } from './Onboarding';
 import './floodgate.css';
@@ -816,7 +816,7 @@ function KeeperLog({ job, title, live, canAct, onChange, parentKey }: { job: Job
       .then(() => Promise.all([onChange(), reload.current()])) // the button flips now, not at the next poll
       .catch((e: unknown) => setErr(errText(e)));
   const pct = j.total ? Math.round((100 * (j.done + j.skipped + j.failed)) / j.total) : 0;
-  const lines = [...items].sort((a, b) => b.atMs - a.atMs).slice(0, 40);
+  const lines = logOrder(items).slice(0, 40); // exceptions first: a lead never scrolls 164 lines to find them
   const waiting = j.total - j.done;
   // a close item the customer wrote back on got the fix note but is still open: it is not "closed"
   const leftOpen = j.kind === 'CASCADE' ? items.filter((i) => closeStepText(i.step, i.skipReason) !== null).length : 0;

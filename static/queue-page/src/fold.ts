@@ -69,3 +69,9 @@ export function closeStepText(step: string, skipReason: string | null): string |
   return skipReason === 'CUSTOMER_REPLIED' && (step === 'TRANSITIONED' || step === 'DONE') ? 'fix note posted · left open: the customer wrote back' : null;
 }
 
+/** The keeper's log lists what needs a person first (failed, then skipped or left open), then the rest, newest first. */
+export function logOrder<T extends { step: string; skipReason: string | null; atMs: number }>(items: readonly T[]): T[] {
+  const rank = (i: T) => (i.step === 'FAILED' ? 0 : i.step === 'SKIPPED' || closeStepText(i.step, i.skipReason) !== null ? 1 : 2);
+  return [...items].sort((a, b) => rank(a) - rank(b) || b.atMs - a.atMs);
+}
+

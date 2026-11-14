@@ -1,6 +1,6 @@
 /** The browser's fold set and hash agree with the server's, on every threshold step over the decoy fixture. */
 import { describe, expect, it } from 'vitest';
-import { approvedFolds, closeStepText, foldAt, isPaused, keySetHash as uiHash, gateRefused, skipText } from '../static/queue-page/src/fold';
+import { approvedFolds, closeStepText, foldAt, isPaused, keySetHash as uiHash, gateRefused, logOrder, skipText } from '../static/queue-page/src/fold';
 import { foldFromSnapshot } from '../src/flow/preview';
 import { keySetHash } from '../src/core/plan';
 import { computePreview } from '../src/flow/preview';
@@ -51,5 +51,14 @@ describe('storm card fold logs', () => {
     expect(skipText('SOMETHING_NEW')).toBe('something new');
     expect(closeStepText('TRANSITIONED', 'CUSTOMER_REPLIED')).toMatch(/left open/);
     expect(closeStepText('DONE', null)).toBeNull();
+    // exceptions first, then newest first
+    const log = [
+      { step: 'DONE', skipReason: null, atMs: 9 },
+      { step: 'SKIPPED', skipReason: 'REOPENED', atMs: 1 },
+      { step: 'DONE', skipReason: 'CUSTOMER_REPLIED', atMs: 2 },
+      { step: 'FAILED', skipReason: null, atMs: 0 },
+      { step: 'DONE', skipReason: null, atMs: 5 },
+    ];
+    expect(logOrder(log).map((i) => i.atMs)).toEqual([0, 2, 1, 9, 5]);
   });
 });
