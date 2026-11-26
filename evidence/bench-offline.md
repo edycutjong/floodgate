@@ -8,8 +8,8 @@ Fixture: 213 requests seeded by the in-app seeder; 170 are storm members on the 
 
 | metric | p50 | p95 | min | max |
 |---|---|---|---|---|
-| review (preview) compute, ms | 64 | 67.5 | 62.8 | 82.3 |
-| executor drain compute, ms | 103 | 105.2 | 101.5 | 117.6 |
+| review (preview) compute, ms | 89.9 | 115 | 71.1 | 117.2 |
+| executor drain compute, ms | 141.7 | 197.5 | 112.6 | 212 |
 | recall on the storm type, % | 96.5 | 96.5 | 96.5 | 96.5 |
 
 False folds across 20 runs: **0**. Requests written to that were not storm members: **0**.

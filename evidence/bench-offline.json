@@ -6,16 +6,16 @@
  "falseFoldsTotal": 0,
  "falseWritesTotal": 0,
  "previewMs": {
-  "p50": 64,
-  "p95": 67.5,
-  "min": 62.8,
-  "max": 82.3
+  "p50": 89.9,
+  "p95": 115,
+  "min": 71.1,
+  "max": 117.2
  },
  "executorMs": {
-  "p50": 103,
-  "p95": 105.2,
-  "min": 101.5,
-  "max": 117.6
+  "p50": 141.7,
+  "p95": 197.5,
+  "min": 112.6,
+  "max": 212
  },
  "recallPct": {
   "p50": 96.5,
@@ -43,8 +43,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 82.3,
-   "executorMs": 117.6
+   "previewMs": 117.2,
+   "executorMs": 176.4
   },
   {
    "run": 2,
@@ -65,8 +65,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 67.5,
-   "executorMs": 105.2
+   "previewMs": 112.2,
+   "executorMs": 212
   },
   {
    "run": 3,
@@ -87,8 +87,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 67.2,
-   "executorMs": 103.9
+   "previewMs": 101.6,
+   "executorMs": 166
   },
   {
    "run": 4,
@@ -109,8 +109,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 64.3,
-   "executorMs": 103.4
+   "previewMs": 115,
+   "executorMs": 171.9
   },
   {
    "run": 5,
@@ -131,8 +131,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63,
-   "executorMs": 102.7
+   "previewMs": 96.8,
+   "executorMs": 159.9
   },
   {
    "run": 6,
@@ -153,8 +153,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.9,
-   "executorMs": 104
+   "previewMs": 98,
+   "executorMs": 197.5
   },
   {
    "run": 7,
@@ -175,8 +175,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 65,
-   "executorMs": 102.9
+   "previewMs": 94.7,
+   "executorMs": 146.6
   },
   {
    "run": 8,
@@ -197,8 +197,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 65.5,
-   "executorMs": 102.6
+   "previewMs": 89.2,
+   "executorMs": 122.3
   },
   {
    "run": 9,
@@ -219,8 +219,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.9,
-   "executorMs": 102.5
+   "previewMs": 71.1,
+   "executorMs": 112.6
   },
   {
    "run": 10,
@@ -241,8 +241,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.6,
-   "executorMs": 103.5
+   "previewMs": 71.1,
+   "executorMs": 126.3
   },
   {
    "run": 11,
@@ -263,8 +263,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.8,
-   "executorMs": 103.1
+   "previewMs": 98,
+   "executorMs": 157.2
   },
   {
    "run": 12,
@@ -285,8 +285,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.6,
-   "executorMs": 101.5
+   "previewMs": 89.9,
+   "executorMs": 138.8
   },
   {
    "run": 13,
@@ -307,8 +307,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 65.9,
-   "executorMs": 103
+   "previewMs": 89.8,
+   "executorMs": 121.3
   },
   {
    "run": 14,
@@ -329,8 +329,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 64.6,
-   "executorMs": 103.6
+   "previewMs": 82.9,
+   "executorMs": 122.7
   },
   {
    "run": 15,
@@ -351,8 +351,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 65.3,
-   "executorMs": 102.1
+   "previewMs": 83.2,
+   "executorMs": 150.4
   },
   {
    "run": 16,
@@ -373,8 +373,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 64.8,
-   "executorMs": 103.3
+   "previewMs": 97.9,
+   "executorMs": 141.7
   },
   {
    "run": 17,
@@ -395,8 +395,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 64,
-   "executorMs": 102.6
+   "previewMs": 84.3,
+   "executorMs": 157
   },
   {
    "run": 18,
@@ -417,8 +417,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.9,
-   "executorMs": 102.1
+   "previewMs": 98,
+   "executorMs": 125
   },
   {
    "run": 19,
@@ -439,8 +439,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 62.8,
-   "executorMs": 103.7
+   "previewMs": 81.7,
+   "executorMs": 123.6
   },
   {
    "run": 20,
@@ -461,8 +461,8 @@
    "itemsDone": 164,
    "itemsOther": 0,
    "jiraWrites": 657,
-   "previewMs": 63.7,
-   "executorMs": 102.9
+   "previewMs": 81.2,
+   "executorMs": 133.7
   }
  ]
 }
