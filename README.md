@@ -83,7 +83,7 @@ request type; 175 pass the gate; the scorer refuses 11 of those, 5 of them look-
 | Recall on the storm type, with the content scorer | **94.1 – 96.5 %** (every coded run is at least 90 %) | `npm run sim -- --check` (raw output: `evidence/sim-check-run.txt`) |
 | Recall with the error code stripped from every request (seed A / seed B) | **80.6 % / 65.3 %**, still 0 false folds | `npm run sim -- --check` (`nocode` rows) |
 | Offline compute, p50 / p95 | review 89.9 / 115 ms, executor drain 141.7 / 197.5 ms | `npm run bench` |
-| Store contract (13 cases) on a real SQL engine | the same cases run against the in-memory store and TiDB (MySQL-compatible); the TiDB run is skipped by `npm test` | `npm run test:tidb` (needs Docker) |
+| Store contract (13 cases) on a real SQL engine | the same cases run against the in-memory store and TiDB (MySQL-compatible); the TiDB run is skipped by `npm test`; no TiDB run output is committed | `npm run test:tidb` (needs Docker) |
 
 The scorer thresholds were tuned on the fixture, so the independent checks are the second seed and the live storm still
 to be run. The bench numbers are compute cost on fakes: they include no network and no Jira rate limits, so they are
@@ -93,7 +93,7 @@ not a fold time. See [`evidence/`](evidence/) for the raw rows.
 
 | Attack | What happens | Where it is tested |
 |---|---|---|
-| A look-alike request (billing, different symptom) inside the storm window | Refused with `NOT_SIMILAR` and its score on screen; stays in the agent's queue | `test/decoy-storm.test.ts`, `test/flow.test.ts`, `npm run sim` |
+| A look-alike on the storm's request type (a how-to question, or one that only quotes the error code) | Refused with `NOT_SIMILAR` and its score on screen; stays in the agent's queue | `test/decoy-storm.test.ts`, `test/flow.test.ts`, `npm run sim` |
 | A decoy still open after the first fold shows up in a second preview | The later preview scores against the storm's approved members and refuses it; Approve then re-runs the deterministic gate on current Jira state | `test/flow.test.ts` (second preview; approve re-runs the gate) |
 | A request raised before the storm began | Refused `BEFORE_STORM`, never folded | `test/gate.test.ts` |
 | A reply that would cross customer organizations | Each reply is posted on the customer's own request; Rovo replies that name a customer, organization or request key are rejected | `test/agent.test.ts`, `test/replies-property.test.ts` |

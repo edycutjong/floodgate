@@ -9,14 +9,14 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
 - A Jira Service Management site with at least one service project, and you as a site admin.
 - Optional: Rovo enabled, for step 7.
 
-## Steps (about 20 minutes, most of it the seeded replay)
+## Steps (about 13 minutes of seeded replay plus setup, setup not yet timed)
 
 1. **Install** from the installation link (to be added) on your test site, choosing Jira.
 2. **Open Floodgate once.** In a service project, open the queue page called **Floodgate**. The onboarding checks
    (service project, link type, parent type, transitions, permissions, reply author) run and show pass or fail with a fix
    for each. The link type `Problem/Incident` ("is caused by" / "causes") is the one fix Floodgate can create itself, for
    Jira admins.
-3. **Seed a demo storm.** Press **Seed a demo storm**. It creates 3 demo customer organizations, 56 demo customers on
+3. **Seed a demo storm.** Open the **Settings** tab and press **Seed a demo storm**. It creates 3 demo customer organizations, 56 demo customers on
    `@example.com` and 213 requests, with arrivals replayed 10 times faster than the real timeline. A progress plate shows
    the phases. The storm banner appears about 9 minutes after the replay clock starts (its quiet phase lasts 540 s at 10 times speed); the whole replay takes about 13 minutes. Setup before the clock starts (organizations and customers via Jira REST) is not yet timed.
    Remove everything with **Remove demo data** at any time.
@@ -24,8 +24,8 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
    uses demo customer requests.*
 4. **Review.** Open the storm banner. You see the fold set and, separately, the refused requests, each with its reason
    code and score. In the seeded fixture 170 requests belong to the storm; on seed A the run folded 164 (96.5 %) and
-   refused 23, among them the billing look-alikes (`NOT_SIMILAR`) and requests that arrived before the storm
-   (`BEFORE_STORM`). Open any refused row and read why.
+   refused 23: 7 `BEFORE_STORM`, 11 `NOT_SIMILAR` (the how-to and error-code-only look-alikes, plus 6 storm members the
+   scorer was not sure of), 2 `LINKED`, 2 `SERVICE`, 1 `CLOSED`. Open any refused row and read why.
 5. **Approve fold.** Press **Approve fold…**, check the reply text (one variant per organization is available), and
    confirm. Nothing is linked or sent before this press. The job runs in the background; the page shows progress. Each
    folded request is linked to the internal parent and gets the reply as a public comment on its own request.
