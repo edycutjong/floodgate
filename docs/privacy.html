@@ -1,0 +1,52 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy policy · Floodgate</title><meta name="description" content="What the Floodgate Forge app stores, where, for how long, and what it never does."><link rel="icon" href="assets/icon.svg">
+<style>
+@font-face{font-family:Barlow;src:url(assets/fonts/barlow-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Barlow;src:url(assets/fonts/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(assets/fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--navy:#16233f;--amber:#a84b00;--ink:#1b2333;--mut:#55627a;--line:#d9dee8}
+*{box-sizing:border-box}body{margin:0;font:17px/1.65 Barlow,system-ui,sans-serif;color:var(--ink);background:#fbfcfe}
+header{background:var(--navy);color:#fff}.w{max-width:760px;margin:0 auto;padding:0 22px}
+header .w{padding-top:22px;padding-bottom:30px}.plate{display:inline-block;border:2px solid #fff;padding:1px 10px;font:700 15px/1.6 "Barlow Condensed",sans-serif;letter-spacing:.16em;color:#fff;text-decoration:none}
+h1{font:700 46px/1.05 "Barlow Condensed",sans-serif;text-transform:uppercase;margin:22px 0 6px}header p{margin:0;color:#c5cfe0}
+h2{font:700 25px/1.2 "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--navy);margin:34px 0 6px;letter-spacing:.02em}
+main{padding:8px 0 40px}a{color:#0b57d0}table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}td,th{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.box{border-left:4px solid var(--amber);background:#fff6ec;padding:10px 16px;margin:16px 0}code{font-size:.9em}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:16px 0 40px}footer a{color:var(--mut)}
+@media(max-width:560px){h1{font-size:36px}td,th{padding:6px}}
+</style></head><body><header><div class="w"><a class="plate" href="./">FLOODGATE</a><h1>Privacy policy</h1><p>Last updated 5 December 2026 · applies to the Floodgate Forge app (app id 65c47cb0-de85-43b4-9c26-1b781c21895f) and this website.</p></div></header><main class="w">
+<p>Floodgate is a Forge app for Jira Service Management, built by an independent developer (Edy Cu) for Atlassian Codegeist 2026. This page says exactly what it stores and why. It is written from the source code, which is public: <a href="https://github.com/edycutjong/floodgate">github.com/edycutjong/floodgate</a>.</p>
+
+<h2>The short version</h2>
+<ul>
+<li><b>No data leaves Atlassian.</b> Floodgate runs entirely on Atlassian Forge. It uses no Forge Remote, no external servers, and its manifest declares no external fetch permissions, so the app cannot send your data anywhere outside Atlassian.</li>
+<li><b>We run no servers and receive no copy of your data.</b> Everything the app stores lives in Forge-hosted storage (Forge SQL) for your site, on Atlassian's infrastructure.</li>
+<li><b>No AI model processes your requests.</b> The similarity scorer is deterministic text overlap inside the app. The optional Rovo agent runs in Atlassian Rovo under Atlassian's own terms.</li>
+<li><b>No analytics, tracking or advertising</b>, in the app or on this website.</li>
+</ul>
+
+<h2>What the app stores, and why</h2>
+<table><tr><th>Data</th><th>Why</th><th>Kept</th></tr>
+<tr><td>Project settings (flood line, request types, reply template, pending status)</td><td>Your configuration</td><td>Until uninstall</td></tr>
+<tr><td>Arrival ledger: request key, request type, created time</td><td>Storm detection</td><td>Pruned automatically after 30 days</td></tr>
+<tr><td>Velocity counts per request type and minute</td><td>Baseline and flood line</td><td>Pruned automatically after the baseline window plus one day (at least 8 days)</td></tr>
+<tr><td>Storm review snapshot: request keys, summaries, <b>reporter display names</b>, customer organization names, similarity scores</td><td>The review screen, the refusal reasons, and the check that a reply never names another customer or organization</td><td>Until uninstall</td></tr>
+<tr><td>Refusals (request key, reason code, score), fold jobs, audit events, reply drafts, Rovo agent proposals</td><td>Explainability and a record of what was approved and done</td><td>Until uninstall</td></tr>
+<tr><td>Demo storm progress (only if you press “Seed a demo storm”)</td><td>Running and removing the demo</td><td>Until you press “Remove demo data” or uninstall</td></tr>
+</table>
+<p>Everything the app writes into Jira itself (the parent incident, issue links, the public reply comments, transitions) is ordinary Jira data, written with the permissions you grant at install and handled under Atlassian's terms.</p>
+
+<h2>Personal data</h2>
+<p>The review snapshot contains reporter display names and request text, which can be personal data, and it is kept longer than 24 hours. We therefore declare that the app <b>stores personal data</b>.</p>
+<div class="box"><b>Known gap.</b> The app does not yet implement Atlassian's personal data reporting API (the periodic check that tells apps when an Atlassian account has been closed or changed). Until it does, closed-account names stay in stored review snapshots until the app is uninstalled. Implementing it is on the roadmap. To have data erased sooner, uninstall the app, or open an issue and we will help you remove it.</div>
+
+<h2>Uninstalling and deletion</h2>
+<p>When you uninstall Floodgate, its Forge-hosted storage is deleted under Atlassian's Forge data lifecycle: Atlassian first soft-deletes it, then removes it at the end of Atlassian's retention period (<a href="https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/">Forge hosted storage data lifecycle</a>). “Remove demo data” in Settings deletes the demo storm's requests and records at any time.</p>
+
+<h2>This website</h2>
+<p>floodgate.edycu.dev is a static site on GitHub Pages. It sets no cookies and runs no analytics. GitHub, as the host, may log standard request data (such as IP addresses) under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. Fonts are served from this site, not a third party.</p>
+
+<h2>Contact</h2>
+<p>Questions or deletion requests: <a href="https://github.com/edycutjong/floodgate/issues">open an issue on GitHub</a>. If you need to reach us privately, say so in the issue and we will arrange it.</p>
+<p>Changes to this policy are published here, with the date above, and are tracked in the repository history.</p>
+</main><footer class="w"><a href="./">Floodgate</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="https://github.com/edycutjong/floodgate/issues">Support</a> · MIT licence</footer></body></html>
