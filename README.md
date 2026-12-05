@@ -12,6 +12,8 @@
   ![React](https://img.shields.io/badge/Custom_UI-React-61DAFB?style=flat&logo=react&logoColor=black)
   ![Rovo](https://img.shields.io/badge/Rovo-agent-0052CC?style=flat)
   [![License](https://img.shields.io/badge/License-MIT-yellow)](https://opensource.org/licenses/MIT)
+  [![CI](https://github.com/edycutjong/floodgate/actions/workflows/ci.yml/badge.svg)](https://github.com/edycutjong/floodgate/actions/workflows/ci.yml)
+  [![Release](https://img.shields.io/github/v/release/edycutjong/floodgate?sort=semver)](https://github.com/edycutjong/floodgate/releases/latest)
 
 </div>
 
@@ -131,16 +133,29 @@ Installation link for judges: **to be added after the production deploy** (see [
 ## 🧪 Testing & CI
 
 ```bash
-npm test                  # 287 tests, including the decoy-storm suite
+npm test                  # 287 tests, including the decoy-storm suite and fast-check property tests
 npm run sim -- --check    # fails on any false fold
 npm run test:seeder       # demo-storm planner (Python, offline)
 npm run manifest:check    # manifest schema check, no login needed
-npm run ci                # the whole pipeline above plus typecheck, lint and the UI build
+npm run e2e               # Playwright: queue page on the local preview (not a Jira site)
+npm run ci                # typecheck, lint, tests, seeder, decoy-storm suite, UI build, manifest check
 ```
 
-`.github/workflows/ci.yml` runs the same steps. A CI badge is intentionally not shown: GitHub Actions jobs are not
-starting on this repository (the runs fail before any step runs), so the badge would say "failed" without any step having run.
-`npm run ci` runs the same steps locally.
+**Six-stage pipeline** ([`ci.yml`](.github/workflows/ci.yml)): Quality and Security run in parallel, then Build → E2E and
+Correctness → Deploy gate.
+
+| Stage | What runs |
+|---|---|
+| 1 · Quality | `tsc --noEmit`, ESLint, 287 vitest + fast-check tests, seeder plan |
+| 2 · Security | gitleaks over full history, `npm audit` (runtime, high+), license check; CodeQL in its own workflow |
+| 3 · Build | Custom UI production build, Forge manifest schema check, bundle budget |
+| 4 · E2E | Playwright on the real queue page and resolvers over the in-memory Jira double: review → refusals → Approve → 164 folded |
+| 5 · Correctness | decoy-storm simulator, 24 runs, fails on any false fold; offline compute bench (advisory) |
+| 6 · Deploy gate | main only, all stages green |
+
+Releases are cut automatically from Angular-convention commits ([`release.yml`](.github/workflows/release.yml)):
+`fix:` → patch, `feat:` → minor, `feat!:` → major. Dependabot (grouped, monthly) and secret scanning with push protection
+are on.
 
 ## 📁 Project Structure
 
