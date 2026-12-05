@@ -28,22 +28,22 @@
     "ci:full": "npm run ci && npm run e2e"
   },
   "dependencies": {
-    "@forge/api": "^8.5.0",
-    "@forge/events": "^3.0.10",
+    "@forge/api": "^8.5.1",
+    "@forge/events": "^3.0.11",
     "@forge/resolver": "^2.0.2",
-    "@forge/sql": "^4.0.10"
+    "@forge/sql": "^4.0.11"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@forge/manifest": "^13.9.0",
     "@playwright/test": "^1.65.2",
-    "@types/node": "^22.20.5",
-    "eslint": "^10.14.0",
-    "fast-check": "^4.10.2",
-    "mysql2": "^3.24.6",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "fast-check": "^4.11.0",
+    "mysql2": "^3.26.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.72.2",
-    "vitest": "^5.1.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }
