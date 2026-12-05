@@ -1,17 +1,13 @@
-# Images on the install page
+# Images and code on the Floodgate pages
 
-Every product image under `screens/` is the shipped queue page (`static/queue-page`) rendered by `npm run preview`
-(scripts/preview.ts): the real resolvers in `src/app.ts` over the in-memory Jira double used by the tests, with the demo
-fixture seeded by the in-app seeder. It is not a Jira site: one viewer with every permission, no network, and a simulated
-clock, so no time shown in these images is a measurement. Live-site screenshots replace them after the production install.
-
-| File | Screen |
-|---|---|
-| screens/s3-review.webp | the review after "Review storm" (164 fold · 23 refused) |
-| screens/s2-storm.webp | the Storm tab: gauge and storm card |
-| screens/s6-folded.webp | after Approve: the folded storm and the keeper's log |
-| screens/s3-reply.webp | the reply composer, the customer preview and the decision bar |
-| og.png | the link-preview card: this page's hero gauge and the review counts above, composed from this page and rendered headless |
-
-The counts match `evidence/preview-snapshot.json` (`npm run preview -- --snapshot evidence/preview-snapshot.json`).
-Fonts: Barlow and Barlow Condensed, SIL Open Font License 1.1 (`fonts/OFL.txt`).
+- `lab.js`: the repository's own `src/core` (storm math, gate, scorer, `foldAt`), `src/flow/preview.ts` (`notSimilarChip`),
+  `fixtures/generate.ts`, `scripts/sim-decoy-storm.ts` (`toReqs`, `simulate`) and the queue page's `gaugeScale()`, bundled with
+  esbuild for the browser. The page build runs it in Node and checks it reproduces `evidence/sim-seed-a.json` (seed A, demo
+  profile, 5 request types, background 24): 187 requests reviewed, 164 fold, 23 refused, detection at
+  13.5 s, peak 129. It reads no network and writes nowhere.
+- `screens/*.webp`: the shipped queue page rendered by `npm run preview` (the real resolvers over the in-memory Jira double
+  used by the tests, demo fixture seeded by the in-app seeder), captured 2026-12-05. Not a Jira site: one viewer with every
+  permission, no network, a simulated clock, so no time in these images is a measurement.
+  `fold-01` … `fold-07` are seven captures of one run after Approve (awaiting first reply 164 → 150 → 120 → 90 → 60 → 35 → 5 → 0).
+- `og.png`: the link-preview card, rendered headless from these pages' own recorder and tokens.
+- Fonts: Barlow and Barlow Condensed, SIL Open Font License 1.1 (`fonts/OFL.txt`).

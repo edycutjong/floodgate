@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floodgate · for judges</title>
+<meta name="description" content="A Forge app for Jira Service Management: when an outage floods the queue, Floodgate folds the true duplicates under one incident after a person approves, and refuses look-alikes with a reason.">
+<meta name="author" content="Edy Cu">
+<meta name="theme-color" content="#172B4D">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floodgate">
+<meta property="og:title" content="Floodgate · for judges">
+<meta property="og:description" content="Storm triage for Jira Service Management on Forge. 164 fold, 23 refused on the demo fixture; 0 false folds in 24 decoy-storm simulations.">
+<meta property="og:url" content="https://edycutjong.github.io/floodgate/judge.html">
+<meta property="og:image" content="https://edycutjong.github.io/floodgate/assets/og.png?v=5d51bafa">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Floodgate: one approval folds the storm, every refusal says why. A staff gauge and recorder trace climbing past the red flood line to a peak of 129; 164 fold, 23 refused on the demo fixture.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Floodgate · for judges">
+<meta name="twitter:description" content="Storm triage for Jira Service Management on Forge. 164 fold, 23 refused on the demo fixture; 0 false folds in 24 decoy-storm simulations.">
+<meta name="twitter:image" content="https://edycutjong.github.io/floodgate/assets/og.png?v=5d51bafa">
+<meta name="twitter:image:alt" content="Floodgate: one approval folds the storm, every refusal says why. A staff gauge and recorder trace climbing past the red flood line to a peak of 129; 164 fold, 23 refused on the demo fixture.">
+<link rel="canonical" href="https://edycutjong.github.io/floodgate/judge.html">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("assets/fonts/barlow-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("assets/fonts/barlow-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root {
+  --bg:      #FFFFFF;
+  --sunken:  #F7F8F9;
+  --ink:     #172B4D;
+  --muted:   #626F86;
+  --level:   #388BFF;
+  --before:  #C9372C;
+  --after:   #1F845A;
+  --refused: #A54800;
+  --rule:    #DCDFE4;
+  --approve: #0C66E4;
+  --wall:    #13213B;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body:    "Barlow", "Atlassian Sans", ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  --font-data:    "Atlassian Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; }
+html { overflow-x: clip; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 18px/1.6 var(--font-body); }
+::selection { background: rgba(56, 139, 255, .28); color: var(--ink); }
+a { color: var(--approve); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2.5px solid var(--approve); outline-offset: 3px; border-radius: 2px; }
+code, .mono { font: 500 .84em/1.5 var(--font-data); font-variant-ligatures: none; }
+
+/* enamel plates: condensed capitals on a flat plate with a 2 px inset rule, the way gate houses label sluices */
+.plate { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; font: 700 16px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3.5px #fff; border-radius: 2px; white-space: nowrap; text-decoration: none; }
+.plate.storm { background: var(--before); box-shadow: inset 0 0 0 2px var(--before), inset 0 0 0 3.5px #fff; }
+.plate.folded { background: var(--after); box-shadow: inset 0 0 0 2px var(--after), inset 0 0 0 3.5px #fff; }
+.plate.ref { background: #fff; color: var(--refused); box-shadow: inset 0 0 0 2px var(--refused); }
+.plate.line { background: #fff; color: var(--before); box-shadow: inset 0 0 0 2px var(--before); }
+.plate.ghost { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1.5px currentColor; }
+.label { font: 700 14px/1.25 var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin: 0; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 22px; border: 1.5px solid var(--ink); border-radius: 3px; font: 600 17px/1.15 var(--font-body); color: var(--ink); text-decoration: none; background: #fff; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s, transform .1s; }
+.btn:hover { background: var(--sunken); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--approve); border-color: var(--approve); color: #fff; }
+.btn.primary:hover { background: #0055CC; border-color: #0055CC; }
+.btn small { font: 600 13px/1 var(--font-body); opacity: .82; }
+
+/* the keeper's recorder: staff gauge + chart paper on the lock wall, one vertical scale, one painted flood line */
+.rc-mat { position: relative; border-radius: 6px; overflow: hidden; background-color: var(--wall); color: #fff;
+  background-image: linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+  background-size: 100% 46px, 168px 92px, 168px 92px; background-position: 0 0, 0 0, 84px 46px; }
+.rc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 16px 0; }
+.rc-head .tag { font: 700 13px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: #B9C7DE; }
+.rc-head .plate.ghost { color: #DCE6F5; height: 26px; font-size: 14px; }
+.rc-replay { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1.5px solid rgba(255,255,255,.7); border-radius: 3px; background: transparent; color: #fff; font: 700 15px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.rc-replay:hover { background: rgba(255,255,255,.12); border-color: #fff; }
+.rc-replay svg { width: 12px; height: 12px; fill: currentColor; }
+svg.rc { display: block; width: 100%; height: auto; }
+.rc text { font-family: var(--font-display); font-weight: 700; }
+.rc .ax { font: 500 17px var(--font-data); fill: var(--muted); }
+.rc .readv, .rc .readl, .rc .clock, .rc .det text, .rc .pk text { paint-order: stroke; stroke: #F7F8F9; stroke-width: 6px; stroke-linejoin: round; }
+.rc .det, .rc .pk, .rc .stormp { opacity: 0; transition: opacity .25s; }
+.rc.crossed .det, .rc.crossed .stormp, .rc.peaked .pk { opacity: 1; }
+.rc.crossed.live .stormp { animation: rc-stamp .55s var(--ease) both; transform-box: fill-box; transform-origin: center; }
+@keyframes rc-stamp { from { opacity: 0; transform: scale(1.35) rotate(-4deg); } to { opacity: 1; transform: rotate(-2deg); } }
+.rc .stormp { transform-box: fill-box; transform-origin: center; transform: rotate(-2deg); }
+/* the hero sequence: storm, one approval, folded */
+.seq { list-style: none; margin: 0; padding: 12px 16px 4px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; counter-reset: sq; }
+.seq li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px 12px 11px; border: 1px solid rgba(255,255,255,.16); border-radius: 4px; background: rgba(255,255,255,.04); font-size: 13.5px; line-height: 1.35; color: #DCE6F5; transition: opacity .35s var(--ease), background-color .35s, border-color .35s; }
+.seq li + li::before { content: ""; position: absolute; left: -10px; top: 50%; width: 10px; height: 2px; background: rgba(255,255,255,.35); }
+.seq li b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.seq .plate { height: 26px; font-size: 14px; }
+.seq .apv { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 3px; background: var(--approve); color: #fff; font: 600 13.5px/1 var(--font-body); box-shadow: 0 0 0 0 rgba(12,102,228,.6); }
+.seq.run li { opacity: .3; }
+.seq.run li.on { opacity: 1; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.34); }
+.seq .apv.press { animation: apv-press .7s var(--ease); }
+@keyframes apv-press { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56,139,255,.7); } 30% { transform: scale(.92); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(56,139,255,0); } }
+@media (max-width: 600px) { .rc-head { flex-wrap: nowrap; } .rc-head .tag { display: none; } .rc-head .plate.ghost { font-size: 12.5px; padding: 0 8px; white-space: nowrap; } .rc-replay { font-size: 13px; padding: 0 10px; min-height: 32px; white-space: nowrap; }
+  .seq { grid-template-columns: minmax(0, 1fr); } .seq li { flex-direction: row; align-items: center; } .seq li + li::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .seq li { transition: none; } .seq .apv.press { animation: none; } }
+.rc-log { margin: 0; padding: 6px 16px 14px; list-style: none; font: 500 13px/1.35 var(--font-data); font-variant-ligatures: none; color: #DCE6F5; }
+.rc-log li { display: grid; grid-template-columns: 6.6em 6.4em minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,.12); white-space: nowrap; }
+.rc-log li span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.rc-log .k { color: #fff; font-weight: 600; }
+.rc-log .x { color: #FFB4A9; }
+.rc-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 18px; }
+.rc-sum .n { font: 700 52px/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.005em; }
+.rc-sum .n.r { color: var(--refused); }
+.rc-sum .w { font: 700 30px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.rc-sum .w.r { color: var(--refused); }
+.rc-sum .dot { color: var(--rule); font: 700 40px/1 var(--font-display); }
+.rc-cap { font-size: 15px; line-height: 1.5; color: var(--muted); margin: 8px 0 0; max-width: 48em; }
+
+/* terminal (real command output, verbatim columns) */
+.term { background: #0E1B33; color: #DCE6F5; border-radius: 5px; overflow: hidden; }
+.term-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.1); font: 500 13px/1.4 var(--font-data); color: #9FB3D1; }
+.term-bar b { color: #fff; font-weight: 600; white-space: nowrap; }
+.term ol { list-style: none; margin: 0; padding: 12px 16px 4px; font: 500 12.5px/1.75 var(--font-data); font-variant-ligatures: none; overflow: auto; max-height: 300px; scrollbar-color: #4A5F82 transparent; }
+.term li { white-space: pre; }
+.term li .pr { color: #fff; }
+.term li .ff { color: #9FE3BF; }
+.term.typing li { visibility: hidden; }
+.term.typing li.on { visibility: visible; }
+.term-pass { margin: 0; padding: 8px 16px 14px; font: 600 13px/1.5 var(--font-data); color: #fff; }
+.term-pass i { font-style: normal; color: #9FE3BF; }
+
+/* framed product captures */
+.shot { margin: 0; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(9,30,66,.16), 0 10px 28px -18px rgba(9,30,66,.35); }
+.shot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 14px; border-bottom: 1px solid var(--rule); background: var(--sunken); font-size: 14px; line-height: 1.35; color: var(--muted); }
+.shot-bar .plate { height: 24px; font-size: 13px; padding: 0 9px; }
+.shot img { display: block; width: 100%; height: auto; }
+
+.wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
+.top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 64px; }
+.top nav { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15.5px; }
+.top nav a { color: var(--muted); text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+.top .plate.ghost { color: var(--ink); }
+h1, h2 { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: -.005em; margin: 0; }
+h2 { font-size: clamp(34px, 4vw, 52px); line-height: .95; }
+.j-sec { padding: 72px 0 0; }
+.j-sec > .wrap > .label { margin-bottom: 10px; }
+
+/* 1 · the claim on the lock wall */
+.claim { background-color: var(--wall); color: #fff; padding: 52px 0 40px;
+  background-image: linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+  background-size: 100% 46px, 168px 92px, 168px 92px; background-position: 0 0, 0 0, 84px 46px; }
+.claim .label { color: #B9C7DE; }
+.claim h1 { font-size: clamp(44px, 6.6vw, 96px); line-height: .9; margin: 14px 0 0; max-width: 13em; }
+.claim h1 em { font-style: normal; color: #FFB27A; }
+.claim .facts { display: flex; flex-wrap: wrap; gap: 10px 12px; margin: 26px 0 0; padding: 0; list-style: none; }
+.claim .facts li { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 12px; border: 1px solid rgba(255,255,255,.28); border-radius: 3px; font-size: 15px; line-height: 1.3; color: #DCE6F5; background: rgba(255,255,255,.05); }
+.claim .facts .plate { height: 24px; font-size: 13px; }
+.claim .facts .warn { border-color: #FFB27A; color: #FFE0CC; }
+.claim .seq { padding: 26px 0 0; }
+.claim .seq li { font-size: 14.5px; }
+.claim .tally { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 22px; font: 700 clamp(40px, 5vw, 64px)/1 var(--font-display); text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.claim .tally .r { color: #FFB27A; } .claim .tally .dot { color: rgba(255,255,255,.3); }
+.claim .tally small { font-size: .5em; letter-spacing: .02em; }
+.claim .tally .src { font: 500 14px/1.3 var(--font-body); text-transform: none; color: #B9C7DE; margin-left: 6px; }
+
+/* 2 · the path: a lock ladder */
+.path { list-style: none; counter-reset: step; margin: 28px 0 0; padding: 0; position: relative; }
+.path::before { content: ""; position: absolute; left: 27px; top: 8px; bottom: 8px; width: 3px; background: linear-gradient(var(--approve), var(--after)); border-radius: 2px; }
+.path > li { counter-increment: step; position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 2px 20px; padding: 0 0 26px; }
+.path > li::before { content: counter(step); grid-row: 1 / span 4; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: #fff; border: 3px solid var(--approve); font: 700 28px/1 var(--font-display); color: var(--ink); position: relative; z-index: 1; }
+.path > li.done-step::before { border-color: var(--after); }
+.path > li > *:not(.when) { grid-column: 2; min-width: 0; }
+.path h3 { margin: 6px 0 0; font: 700 26px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .01em; }
+.path p { margin: 4px 0 0; font-size: 16.5px; line-height: 1.5; color: #2C3E5D; max-width: 44em; }
+.path .when { grid-column: 2; margin-top: 4px; font: 700 14px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.path .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font: 600 14.5px/1 var(--font-body); }
+.path .crumbs span { padding: 7px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--sunken); }
+.path .crumbs i { font-style: normal; color: var(--muted); }
+.install { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.install .pending { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 18px; border: 2px dashed var(--refused); border-radius: 3px; color: var(--refused); font: 700 17px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.prompts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.prompts li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule); border-left: 4px solid var(--approve); border-radius: 3px; background: #fff; font-size: 15.5px; }
+.copy { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: #fff; font: 600 13.5px/1 var(--font-body); color: var(--ink); cursor: pointer; flex: none; transition: background-color .15s, color .15s; }
+.copy:hover { background: var(--ink); color: #fff; }
+.full { margin: 4px 0 0; font-size: 16px; }
+
+/* 3 · receipts */
+.rcpts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 28px; border-top: 2px solid var(--ink); }
+.rcpts > div { padding: 22px 22px 20px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
+.rcpts > div:not(:nth-child(4n+1)) { padding-left: 22px; border-left: 1px solid var(--rule); }
+.rcpts b { display: block; font: 700 clamp(40px, 4.4vw, 60px)/1 var(--font-display); letter-spacing: -.005em; font-variant-numeric: tabular-nums; }
+.rcpts b small { font-size: .5em; color: var(--muted); }
+.rcpts b.rng { font-size: clamp(36px, 3.7vw, 52px); white-space: nowrap; }
+.rcpts b.txt { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.05; text-transform: uppercase; }
+.rcpts b.txt .v { text-transform: none; }
+.rcpts b.ok { color: var(--after); }
+.rcpts p { margin: 10px 0 8px; font-size: 15.5px; line-height: 1.45; color: #2C3E5D; }
+.rcpts code, .rcpts a.src { font-size: 13px; color: var(--muted); word-break: break-word; }
+.rcpts .wide { grid-column: span 2; }
+.status-band { margin-top: 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 20px; align-items: center; padding: 18px 20px; border: 1.5px solid var(--refused); border-radius: 4px; background: #FFF8F3; }
+.status-band p { margin: 0; font-size: 16.5px; line-height: 1.5; }
+.status-band .plate { height: 32px; font-size: 15px; justify-self: start; }
+
+/* 4 · reproduce */
+.repro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 26px; }
+.repro .term ol { max-height: none; }
+.repro .term li { white-space: pre-wrap; }
+.repro .term .cmd { color: #fff; }
+.repro .term .cmt { color: #8FA3C4; }
+.repro .term .ok { color: #9FE3BF; }
+.repro .lbl { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.repro .lbl .plate { background: transparent; color: #DCE6F5; box-shadow: inset 0 0 0 1.5px currentColor; height: 26px; font-size: 13px; }
+.repro .copy { background: transparent; color: #fff; border-color: rgba(255,255,255,.6); }
+.repro .copy:hover { background: #fff; color: var(--ink); }
+.repro p.cap { color: var(--muted); }
+
+/* 5 · limits */
+.limits { list-style: none; counter-reset: lim; margin: 26px 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.limits li { counter-increment: lim; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 18px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.limits li::before { content: counter(lim, decimal-leading-zero); grid-row: span 2; font: 700 40px/1 var(--font-display); color: var(--refused); }
+.limits b { font: 700 22px/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .01em; }
+.limits span { font-size: 16px; line-height: 1.5; color: #2C3E5D; }
+
+/* 6 · links */
+.links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 26px; }
+.links a, .links .pending-link { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 14px; border: 1.5px solid var(--ink); border-radius: 4px; text-decoration: none; color: var(--ink); background: #fff; transition: transform .15s var(--ease), box-shadow .15s; min-width: 0; }
+.links a:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); }
+.links b { font: 700 20px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+.links span { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.links svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.links .pending-link { border-style: dashed; border-color: var(--refused); color: var(--refused); }
+footer.foot { margin-top: 80px; background: var(--sunken); border-top: 1px solid var(--rule); padding: 26px 0 36px; font-size: 14.5px; color: var(--muted); }
+footer.foot .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+
+.js .j-rise { animation: rise .7s var(--ease) both; }
+.js .j-rise:nth-child(2) { animation-delay: .08s; } .js .j-rise:nth-child(3) { animation-delay: .16s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 960px) {
+  .rcpts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rcpts > div:not(:nth-child(4n+1)) { padding-left: 0; border-left: 0; }
+  .rcpts > div:nth-child(2n) { padding-left: 18px; border-left: 1px solid var(--rule); }
+  .rcpts .wide { grid-column: span 2; padding-left: 0 !important; border-left: 0 !important; }
+  .repro { grid-template-columns: minmax(0, 1fr); }
+  .links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .wrap { width: min(1180px, 100% - 32px); }
+  .top nav a:not(.keep) { display: none; }
+  .claim { padding: 36px 0 30px; }
+  .path::before { left: 19px; }
+  .path > li { grid-template-columns: 42px minmax(0, 1fr); gap: 4px 14px; }
+  .path > li::before { width: 40px; height: 40px; font-size: 21px; border-width: 2.5px; }
+  .path h3 { font-size: 22px; }
+  .rcpts { grid-template-columns: minmax(0, 1fr); }
+  .rcpts > div, .rcpts > div:nth-child(2n), .rcpts .wide { grid-column: auto; padding-left: 0 !important; border-left: 0 !important; }
+  .status-band { grid-template-columns: minmax(0, 1fr); }
+  .links { grid-template-columns: minmax(0, 1fr); }
+  .prompts li { flex-direction: column; align-items: flex-start; }
+  .limits li { grid-template-columns: 46px minmax(0, 1fr); }
+  .limits li::before { font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .js .j-rise { animation: none; } .links a { transition: none; } }
+@media print { .top { position: static; } .copy { display: none; } }
+
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="plate" href="./">Floodgate</a>
+  <nav aria-label="Page"><a href="#path" class="keep">30-second path</a><a href="#receipts">Receipts</a><a href="#reproduce">Reproduce</a><a href="#limits">Limits</a><a href="#links">Links</a></nav>
+</div></header>
+<main>
+<section class="claim"><div class="wrap">
+  <p class="label j-rise">For judges · Forge app for Jira Service Management</p>
+  <h1 class="j-rise">One approval folds the storm. <em>Every refusal says why.</em></h1>
+  <ul class="facts j-rise">
+    <li><span class="plate folded">Deployed</span>Forge production, installed on a Codegeist dev site, 2026-12-05</li>
+    <li class="warn"><span class="plate storm">Not yet</span>No live-site measurement: every number below is offline</li>
+    <li><span class="plate ghost" style="color:#fff">Release</span><a href="https://github.com/edycutjong/floodgate/releases/tag/v0.1.0" style="color:inherit">v0.1.0</a></li>
+  </ul>
+  <ol class="seq" aria-label="What happens, in order"><li class="on"><span class="plate storm">Storm</span><span>Login &amp; SSO crosses the flood line</span></li><li class="on"><span class="apv">Approve fold</span><span>One person presses it, once</span></li><li class="on"><span class="plate folded">Folded</span><span><b>164</b> answered on their own requests · <b>23</b> refused, each with a reason</span></li></ol>
+  <div class="tally"><span>164</span><small>fold</small><span class="dot">·</span><span class="r">23</span><small class="r">refused</small><span class="src">seed A, the 213-request demo storm</span></div>
+</div></section>
+
+<section class="j-sec" id="path"><div class="wrap">
+  <p class="label">The 30-second path</p>
+  <h2>Evaluate it in seven steps.</h2>
+  <ol class="path">
+    <li><span class="when">Setup</span><h3>Install</h3><p>On a Jira Service Management site where you are a site admin, choosing Jira.</p><div class="install"><span class="pending" role="note">Installation link — added at submission</span></div></li>
+    <li><span class="when">~1 min</span><h3>Open Floodgate</h3><div class="crumbs"><span>Service project</span><i>→</i><span>Queues</span><i>→</i><span>Floodgate</span></div><p>Six onboarding checks run (service project, link type, parent type, transitions, permissions, reply author), each with pass or fail and its fix.</p></li>
+    <li><span class="when">~13 min replay</span><h3>Seed a demo storm</h3><div class="crumbs"><span>Settings</span><i>→</i><span>Seed a demo storm</span></div><p>3 demo organizations, 56 demo customers, 213 requests, replayed 10 times faster. The storm banner appears about 9 minutes in. Remove it all later with Remove demo data.</p></li>
+    <li><span class="when">Banner</span><h3>Review the storm</h3><p>The fold set and, separately, every refused request with its reason code and score. On seed A: 164 fold, 23 refused.</p></li>
+    <li><span class="when">One press</span><h3>Approve fold</h3><p>Nothing is linked or sent before this. Each request is linked to one internal parent and answered on the customer’s own request; replies never cross organizations.</p></li>
+    <li><span class="when">Close</span><h3>Resolve parent → Approve close</h3><p>The fix note goes out on each still-linked request and closes it. One the customer wrote back on stays open; one an agent reopened, unlinked or opted out is skipped.</p></li>
+    <li class="done-step"><span class="when">Optional</span><h3>Ask Rovo</h3><p>Choose the Floodgate agent in Rovo chat. It proposes; the proposal appears as a banner on the queue page, and a person approves it there.</p>
+      <ul class="prompts"><li><span>Is there a request storm in my service project right now?</span><button class="copy" type="button" data-copy="Is there a request storm in my service project right now?"><span>Copy</span></button></li><li><span>Why was SUP-1 not folded? (use a refused key from your review)</span><button class="copy" type="button" data-copy="Why was SUP-1 not folded?"><span>Copy</span></button></li><li><span>Draft the reply for the current storm and propose the fold</span><button class="copy" type="button" data-copy="Draft the reply for the current storm and propose the fold"><span>Copy</span></button></li></ul></li>
+  </ol>
+  <p class="full">Full judge test script, with what to expect at each step: <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">DEMO.md</a>.</p>
+</div></section>
+
+<section class="j-sec" id="receipts"><div class="wrap">
+  <p class="label">Receipts · every number reruns from the repository</p>
+  <h2>What is proven offline.</h2>
+  <div class="rcpts">
+    <div><b data-count="287">287</b><p>tests passing: unit, flow, decoy and store contract</p><code>evidence/test-run.txt</code></div>
+    <div><b class="ok"><span data-count="0">0</span><small> / 24</small></b><p>false folds in decoy-storm simulations, two seeds</p><code>evidence/sim-check-run.txt</code></div>
+    <div><b class="rng">94.1–96.5<small>&nbsp;%</small></b><p>recall on the storm type with error codes in the text</p><code>npm run sim -- --check</code></div>
+    <div><b>80.6<small> / 65.3 %</small></b><p>recall with the error code stripped (seed A / seed B), still 0 false folds</p><code>nocode rows</code></div>
+    <div class="wide"><b><span data-count="164">164</span><small> fold · </small><span data-count="23">23</span><small> refused</small></b><p>on seed A of the 213-request demo storm (170 storm members, 96.5&nbsp;% folded)</p><code>evidence/bench-offline.md · DEMO.md</code></div>
+    <div class="wide"><b class="txt">164 done · 0 skipped · 0 failed</b><p>Playwright E2E on the local preview: review → refusals → Approve → fold done</p><code>e2e/03-fold-flow.spec.ts</code></div>
+    <div class="wide"><b class="txt ok">6-stage CI, green</b><p>quality, security, build, E2E, correctness (fails on any false fold), deploy gate</p><a class="src" href="https://github.com/edycutjong/floodgate/actions/workflows/ci.yml">.github/workflows/ci.yml</a></div>
+    <div class="wide"><b class="txt">Release <span class="v">v0.1.0</span></b><p>cut automatically from Angular-convention commits</p><a class="src" href="https://github.com/edycutjong/floodgate/releases/tag/v0.1.0">github.com/edycutjong/floodgate/releases</a></div>
+  </div>
+  <div class="status-band"><span class="plate storm">Live site</span><p>Deployed to Forge production and installed on a Codegeist dev site on 2026-12-05. <b>No live-site measurement yet:</b> no fold time, user count or traction is claimed anywhere.</p></div>
+</div></section>
+
+<section class="j-sec" id="reproduce"><div class="wrap">
+  <h2>Reproduce it in two commands.</h2>
+  <div class="repro">
+    <div><div class="term"><div class="lbl"><span class="plate">Deterministic offline replay</span><button class="copy" type="button" data-copy="npm ci &amp;&amp; npm test &amp;&amp; npm run sim -- --check"><span>Copy</span></button></div>
+      <ol><li><span class="cmd">$ npm ci &amp;&amp; npm test &amp;&amp; npm run sim -- --check</span></li><li><span class="cmt"># expect</span></li><li><span class="ok">Tests  287 passed (287)</span></li><li><span class="ok">PASS: 0 false folds in every run; recall &gt;= 90% on every coded run; no member refused BEFORE_STORM.</span></li></ol></div>
+      <p class="cap">In-process fakes and the seeded fixture. No Jira site, no network.</p></div>
+    <div><div class="term"><div class="lbl"><span class="plate">Local preview · not a Jira site</span><button class="copy" type="button" data-copy="npm run preview"><span>Copy</span></button></div>
+      <ol><li><span class="cmd">$ npm run preview</span></li><li><span class="cmt"># the shipped queue page and resolvers over an in-memory</span></li><li><span class="cmt"># Jira double: one viewer, simulated clock, demo fixture seeded</span></li></ol></div>
+      <p class="cap">Screens from it on these pages carry a “Local preview” plate.</p></div>
+  </div>
+</div></section>
+
+<section class="j-sec" id="limits"><div class="wrap">
+  <p class="label">Honest limits</p>
+  <h2>What it does not do yet.</h2>
+  <ol class="limits">
+    <li><b>No live fold-time measurement yet</b><span>The bench numbers are compute cost on fakes, with no network and no Jira rate limits: not a fold time.</span></li>
+    <li><b>Recall drops without error codes</b><span>With the code stripped from every request, recall falls to 80.6&nbsp;% (seed A) and 65.3&nbsp;% (seed B). False folds stay 0: the scorer refuses when unsure.</span></li>
+    <li><b>No banner inside the native JSM queue list</b><span>The storm banner and review live on Floodgate’s own queue page (Queues → Floodgate).</span></li>
+    <li><b>Live Rovo chat run pending</b><span>The agent’s five actions are verified by unit tests; a run in a real Rovo chat is still to be done.</span></li>
+    <li><b>One high npm advisory remains</b><span>prosemirror-view reaches the Custom UI transitively through @forge/bridge; there is no non-breaking fix yet.</span></li>
+  </ol>
+</div></section>
+
+<section class="j-sec" id="links"><div class="wrap">
+  <h2>Everything, one click away.</h2>
+  <div class="links">
+    <a href="https://github.com/edycutjong/floodgate"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Repository</b><span>github.com/edycutjong/floodgate</span></a>
+    <a href="./"><b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M8 14h8"/></svg>Landing page</b><span>the storm lab runs the real core</span></a>
+    <a href="deck.html"><b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="1"/><path d="M12 17v3M8 20h8"/></svg>Pitch deck</b><span>11 slides, arrow keys</span></a>
+    <a href="architecture.html"><b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="6"/><rect x="14" y="3" width="7" height="6"/><rect x="8.5" y="15" width="7" height="6"/><path d="M6.5 9v3h11V9M12 12v3"/></svg>Architecture</b><span>drawn from the code</span></a>
+    <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Judge script</b><span>DEMO.md, step by step</span></a>
+    <a href="https://codegeist2026.devpost.com/"><b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Devpost event</b><span>codegeist2026.devpost.com</span></a>
+    <span class="pending-link" role="note"><b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="M16 10l5-3v10l-5-3z"/></svg>Demo video</b><span>link added at submission</span></span>
+    <a href="./#faq"><b><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg>FAQ</b><span>questions a judge would ask</span></a>
+  </div>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap"><span class="plate">Floodgate</span><span>Built for Atlassian Codegeist 2026 · MIT licence · figures from <code>evidence/</code> at 8ed3954</span></div></footer>
+<script>
+(function () {
+  'use strict';
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.classList.add('js');
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var label = b.querySelector('span'), done = function (t) { label.textContent = t; setTimeout(function () { label.textContent = 'Copy'; }, 1800); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { done('Copied'); }, function () { done('Select and copy'); });
+      else done('Select and copy');
+    });
+  });
+  if (reduce || !('IntersectionObserver' in window)) return;
+  document.querySelectorAll('[data-count]').forEach(function (el) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) return; io.disconnect();
+      var end = Number(el.getAttribute('data-count')); if (!end) return; var t0 = performance.now();
+      (function tick(t) { var k = Math.min(1, Math.max(0, t - t0) / 1000); el.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 4)))); if (k < 1) requestAnimationFrame(tick); })(t0);
+    }); }, { threshold: .6 });
+    io.observe(el);
+  });
+})();
+</script>
+</body>
+</html>
