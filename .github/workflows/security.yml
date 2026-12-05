@@ -1,14 +1,14 @@
-name: security
+name: security (weekly)
+# Per-push scans run in ci.yml Stage 2. This re-runs them weekly so a new advisory surfaces without a push.
 on:
-  push:
-    branches: [main]
-  pull_request:
   schedule:
     - cron: '41 4 * * 1'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   gitleaks:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +19,7 @@ jobs:
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks detect --source . --log-opts="--all" --redact
   audit:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
