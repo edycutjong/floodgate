@@ -52,7 +52,7 @@ The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231
 ## 🏗️ Architecture & Tech Stack
 
 <div align="center">
-  <img src="docs/architecture.svg" alt="Floodgate architecture: JSM events, Forge triggers, storm detector, deterministic gate, similarity scorer, queue page, async fold job, executor, Rovo agent, Forge SQL" width="100%">
+  <a href="docs/architecture.html"><img src="docs/architecture.png" alt="Floodgate architecture, all inside Atlassian Forge with no egress: Jira event triggers feed a velocity ledger in Forge SQL; a storm opens over the flood line; a fixed deterministic gate picks candidates and a subtract-only similarity scorer can only refuse, each refusal with a reason code; the Rovo agent can only store a proposal; below the approval line, after one person presses Approve fold, a time-budgeted, idempotent, resumable executor on an Async Events queue links each request to an internal parent, replies on each customer's own request through Jira REST, and closes them when a person approves the parent's close" width="100%"></a>
 </div>
 
 ### Forge modules (`manifest.yml`)
