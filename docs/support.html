@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support · Floodgate</title><meta name="description" content="Get help with the Floodgate Forge app for Jira Service Management."><link rel="icon" href="assets/icon.svg">
+<style>
+@font-face{font-family:Barlow;src:url(assets/fonts/barlow-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Barlow;src:url(assets/fonts/barlow-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Barlow Condensed";src:url(assets/fonts/barlow-condensed-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--navy:#16233f;--amber:#a84b00;--ink:#1b2333;--mut:#55627a;--line:#d9dee8}
+*{box-sizing:border-box}body{margin:0;font:17px/1.65 Barlow,system-ui,sans-serif;color:var(--ink);background:#fbfcfe}
+header{background:var(--navy);color:#fff}.w{max-width:760px;margin:0 auto;padding:0 22px}
+header .w{padding-top:22px;padding-bottom:30px}.plate{display:inline-block;border:2px solid #fff;padding:1px 10px;font:700 15px/1.6 "Barlow Condensed",sans-serif;letter-spacing:.16em;color:#fff;text-decoration:none}
+h1{font:700 46px/1.05 "Barlow Condensed",sans-serif;text-transform:uppercase;margin:22px 0 6px}header p{margin:0;color:#c5cfe0}
+h2{font:700 25px/1.2 "Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--navy);margin:34px 0 6px;letter-spacing:.02em}
+main{padding:8px 0 40px}a{color:#0b57d0}table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}td,th{text-align:left;padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.box{border-left:4px solid var(--amber);background:#fff6ec;padding:10px 16px;margin:16px 0}code{font-size:.9em}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:16px 0 40px}footer a{color:var(--mut)}
+@media(max-width:560px){h1{font-size:36px}td,th{padding:6px}}
+</style></head><body><header><div class="w"><a class="plate" href="./">FLOODGATE</a><h1>Support</h1><p>Help for the Floodgate Forge app for Jira Service Management. Free, MIT-licensed, maintained by an independent developer.</p></div></header><main class="w">
+<h2>Get help</h2>
+<table>
+<tr><th>You need</th><th>Where</th></tr>
+<tr><td>Something is broken</td><td><a href="https://github.com/edycutjong/floodgate/issues/new?template=bug_report.md">Report a bug</a> (GitHub issue, with a template)</td></tr>
+<tr><td>A question or an idea</td><td><a href="https://github.com/edycutjong/floodgate/issues/new?template=feature_request.md">Ask or suggest</a>, or browse <a href="https://github.com/edycutjong/floodgate/issues">open issues</a></td></tr>
+<tr><td>A security problem</td><td>Report it <b>privately</b>: <a href="https://github.com/edycutjong/floodgate/security/advisories/new">Report a vulnerability</a>. Please do not open a public issue.</td></tr>
+<tr><td>Your data removed</td><td>See the <a href="privacy.html">privacy policy</a>; for anything it does not cover, open an issue and say you need to talk privately.</td></tr>
+</table>
+<p>When you report a problem, include what you pressed, what you expected, and the onboarding checklist on the Floodgate queue page (screenshot it). <b>Do not paste customer names or request text</b> into a public issue.</p>
+<p>Replies come from the developer, usually within a few days. This is a free hackathon app, so there is no support SLA.</p>
+
+<h2>Setup checks</h2>
+<p>When you open the Floodgate queue page, it runs these checks and shows a fix for each one that fails.</p>
+<table>
+<tr><th>Check</th><th>If it fails</th></tr>
+<tr><td>Service = request type</td><td>Open Floodgate from a <b>service project</b> (Jira Service Management), not a software or business project.</td></tr>
+<tr><td>Link type “Problem/Incident”</td><td>Press the fix button to create it (“is caused by” / “causes”; needs a Jira admin), or pick an existing link type in Settings.</td></tr>
+<tr><td>Internal parent issue type</td><td>The project has no Problem, Incident or Task issue type. Pick one in Settings; the parent is internal and never shown on the portal.</td></tr>
+<tr><td>Pending and done transitions</td><td>Checked after the first open request arrives. Pick the right transitions in Settings, or leave the pending status unset (optional).</td></tr>
+<tr><td>Your permissions</td><td>You can review a storm, but approving needs permission to link, comment and transition in the project. Ask your admin for an agent role.</td></tr>
+</table>
+
+<h2>Common questions</h2>
+<p><b>Nothing happens after I seed the demo storm.</b> The replay runs at 10 times speed. The storm banner appears about 9 minutes after the replay clock starts, and the whole replay takes about 13 minutes. Keep the queue page open; it refreshes itself.</p>
+<p><b>Why was a request refused?</b> Every refused request shows its reason code (for example <code>BEFORE_STORM</code>, <code>NOT_SIMILAR</code>, <code>LINKED</code>, <code>CLOSED</code>, <code>SERVICE</code>, <code>OPTED_OUT</code>) and its score on the review screen. Refused requests stay in the queue untouched.</p>
+<p><b>Did it change anything without me?</b> No. Nothing is linked, replied to or transitioned until a person with the right Jira permissions presses Approve. The Rovo agent can only propose.</p>
+<p><b>How do I remove the demo?</b> Settings → <b>Remove demo data</b>.</p>
+<p><b>How do I remove the app?</b> Uninstall it from your site's app management. See the <a href="privacy.html">privacy policy</a> for what happens to its data.</p>
+
+<h2>More</h2>
+<p><a href="judge.html">30-second tour</a> · <a href="https://github.com/edycutjong/floodgate/blob/main/DEMO.md">Step-by-step test script (DEMO.md)</a> · <a href="https://youtu.be/9g0mxp8w5P0">Demo video (2:52)</a> · <a href="https://github.com/edycutjong/floodgate">Source code</a></p>
+</main><footer class="w"><a href="./">Floodgate</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="support.html">Support</a> · MIT licence</footer></body></html>
