@@ -198,7 +198,10 @@ async function main() {
         try {
           return json(res, 200, { ok: true, value: (await fn(await readBody(req))) ?? null });
         } catch (e) {
-          return json(res, 200, { ok: false, error: e instanceof Error ? e.message : String(e) });
+          // Only an Error's own message reaches the page (the UI shows it, e.g. "You need … on SUP"); the stack and any
+          // non-Error value stay in the server log.
+          console.error('preview: resolver failed', e);
+          return json(res, 200, { ok: false, error: e instanceof Error ? e.message.split('\n')[0] : 'Unexpected error, see the preview server log' });
         }
       }
       // Stand-in for a Rovo chat, NOT Rovo: calls the same dispatcher the four Forge action handlers call
