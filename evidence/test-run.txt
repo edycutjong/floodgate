@@ -1,4 +1,4 @@
-# npm test — raw output (vitest summary), 2026-11-14, tree = 45cd3fd (P7 final run)
+# npm test — raw output (vitest summary), 2026-12-05, tree = 1108f53
 # reproduce: npm test
 
 
@@ -6,11 +6,11 @@
 > vitest run
 
 
- RUN  v5.1.0 <repo root>
+ RUN  v5.1.2 <repo root>
 
 
  Test Files  20 passed (20)
       Tests  287 passed (287)
-   Start at  10:31:28
-   Duration  2.14s (tests 90%, import 6%, transform 4%, worker 1%)
+   Start at  15:19:20
+   Duration  2.25s (tests 90%, import 6%, transform 4%, worker 1%)
 

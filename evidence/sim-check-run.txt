@@ -1,4 +1,4 @@
-# npm run sim -- --check — raw output, 2026-11-14, tree = 45cd3fd (P7 final run)
+# npm run sim -- --check — raw output, 2026-12-05, tree = 1108f53
 # reproduce: npm run sim -- --check   (the demo video's proof card shows these rows, columns selected)
 
 
