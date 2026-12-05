@@ -55,13 +55,13 @@ export interface Viewer {
 export class Forbidden extends Error {}
 export class NotFound extends Error {}
 
-async function require(v: Viewer, keys: readonly Permission[]): Promise<void> {
+async function requirePerms(v: Viewer, keys: readonly Permission[]): Promise<void> {
   if (!v.accountId) throw new Forbidden('Sign in to use Floodgate');
   const got = await v.permissions(keys);
   const missing = keys.filter((k) => !got[k]);
   if (missing.length) throw new Forbidden(`You need ${missing.join(', ')} on ${v.projectKey}`);
 }
-const requireAgent = (v: Viewer) => require(v, AGENT_PERMS);
+const requireAgent = (v: Viewer) => requirePerms(v, AGENT_PERMS);
 
 export async function configFor(store: Store, projectId: string, projectKey: string, nowMs: number): Promise<ProjectConfig> {
   const c = await store.getConfig(projectId);
@@ -185,7 +185,7 @@ export interface Gauge {
 }
 
 export async function getState(deps: AppDeps, v: Viewer) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   const now = deps.now();
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, now);
   const sc = stormConfigOf(cfg);
@@ -245,7 +245,7 @@ export const jobView = (j: Job) => ({
 });
 
 export async function getPreview(deps: AppDeps, v: Viewer, input: { stormId?: unknown; serviceSet?: unknown }): Promise<PreviewResult & { proposal: ProposalView | null }> {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   const storm = await stormIn(deps.store, v, input.stormId);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   const extra = Array.isArray(input.serviceSet) ? input.serviceSet.filter((x): x is string => typeof x === 'string').slice(0, 20) : [];
@@ -270,8 +270,8 @@ export async function decideSuggestion(deps: AppDeps, v: Viewer, input: { jobId?
  */
 export async function agentAction(deps: AppDeps, v: Viewer, name: 'draft-replies' | 'list-weakest-folds' | 'explain-refusal' | 'propose-fold', input: Record<string, unknown>): Promise<string> {
   const ctx = { store: deps.store, now: deps.now };
-  if (name === 'propose-fold') await require(v, AGENT_PERMS);
-  else await require(v, ['BROWSE_PROJECTS']);
+  if (name === 'propose-fold') await requirePerms(v, AGENT_PERMS);
+  else await requirePerms(v, ['BROWSE_PROJECTS']);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   switch (name) {
     case 'draft-replies':
@@ -325,7 +325,7 @@ export async function jobControl(deps: AppDeps, v: Viewer, input: { jobId?: unkn
 
 /** The keeper's log: one line per request of a job, in key order, with its step and any skip reason or error. */
 export async function jobLog(deps: AppDeps, v: Viewer, input: { jobId?: unknown }) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   const j = await jobIn(deps.store, v, input.jobId);
   const items = await deps.store.items(j.jobId);
   return {
@@ -352,7 +352,7 @@ export async function dismiss(deps: AppDeps, v: Viewer, input: { stormId?: unkno
 }
 
 export async function report(deps: AppDeps, v: Viewer, input: { stormId?: unknown }) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   if (input.stormId === undefined) return { history: await getHistory(deps.store, v.projectId) };
   const s = await stormIn(deps.store, v, input.stormId);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
@@ -360,7 +360,7 @@ export async function report(deps: AppDeps, v: Viewer, input: { stormId?: unknow
 }
 
 export async function explainRefusal(deps: AppDeps, v: Viewer, input: { issueKey?: unknown }) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   const key = typeof input.issueKey === 'string' && /^[A-Z][A-Z0-9_]*-\d+$/.test(input.issueKey) ? input.issueKey : null;
   if (!key) throw new Error('issueKey must look like SUP-123');
   const r = await deps.store.refusal(key);
@@ -389,12 +389,12 @@ export function validateSettings(cur: ProjectConfig, patch: Record<string, unkno
 }
 
 export async function getSettings(deps: AppDeps, v: Viewer) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   return configFor(deps.store, v.projectId, v.projectKey, deps.now());
 }
 
 export async function saveSettings(deps: AppDeps, v: Viewer, patch: Record<string, unknown>) {
-  await require(v, ['ADMINISTER_PROJECTS']);
+  await requirePerms(v, ['ADMINISTER_PROJECTS']);
   const cur = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   const next = validateSettings(cur, patch ?? {});
   next.updatedAt = deps.now();
@@ -473,7 +473,7 @@ function seedDeps(deps: AppDeps) {
 }
 
 export async function onboarding(deps: AppDeps, v: Viewer) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   const cfg = await configFor(deps.store, v.projectId, v.projectKey, deps.now());
   const got = await v.permissions([...AGENT_PERMS, 'ADMINISTER_PROJECTS', 'ADMINISTER']);
   const missing = AGENT_PERMS.filter((k) => !got[k]);
@@ -482,7 +482,7 @@ export async function onboarding(deps: AppDeps, v: Viewer) {
 }
 
 export async function createLinkTypeFor(deps: AppDeps, v: Viewer, create: (name: string, inward: string, outward: string) => Promise<void>) {
-  await require(v, ['ADMINISTER']);
+  await requirePerms(v, ['ADMINISTER']);
   const r = await createLinkType(deps.jsm!, create);
   await deps.store.audit({ stormId: null, atMs: deps.now(), actor: v.accountId, action: 'LINK_TYPE', detail: r });
   return { result: r };
@@ -490,23 +490,23 @@ export async function createLinkTypeFor(deps: AppDeps, v: Viewer, create: (name:
 
 /** Seeding and removal change customer-facing data in the project: project admins only. */
 export async function seedDemo(deps: AppDeps, v: Viewer, input: { compression?: unknown; portalEmail?: unknown }) {
-  await require(v, ['ADMINISTER_PROJECTS']);
+  await requirePerms(v, ['ADMINISTER_PROJECTS']);
   await configFor(deps.store, v.projectId, v.projectKey, deps.now()); // watched from here on: seeded requests count
   const p = await startSeed(seedDeps(deps), { projectId: v.projectId, projectKey: v.projectKey, accountId: v.accountId }, input ?? {});
   await deps.store.audit({ stormId: null, atMs: deps.now(), actor: v.accountId, action: 'DEMO_SEED', detail: `seed ${p.seedJobId}` });
   return seedView(deps.store, v.projectId);
 }
 export async function seedStatus(deps: AppDeps, v: Viewer) {
-  await require(v, ['BROWSE_PROJECTS']);
+  await requirePerms(v, ['BROWSE_PROJECTS']);
   return seedView(deps.store, v.projectId);
 }
 export async function seedRetry(deps: AppDeps, v: Viewer) {
-  await require(v, ['ADMINISTER_PROJECTS']);
+  await requirePerms(v, ['ADMINISTER_PROJECTS']);
   await retrySeed(seedDeps(deps), v.projectId);
   return seedView(deps.store, v.projectId);
 }
 export async function removeDemo(deps: AppDeps, v: Viewer) {
-  await require(v, ['ADMINISTER_PROJECTS']);
+  await requirePerms(v, ['ADMINISTER_PROJECTS']);
   await startRemoval(seedDeps(deps), v.projectId, v.accountId);
   return seedView(deps.store, v.projectId);
 }
