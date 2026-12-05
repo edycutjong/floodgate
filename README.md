@@ -6,8 +6,9 @@
 
   <br/>
 
-  [![Landing Page](https://img.shields.io/badge/🚀_Landing-Page-06b6d4?style=for-the-badge)](https://floodgate.edycu.dev/)
   [![Judge Guide](https://img.shields.io/badge/🧑‍⚖️_Judge-Guide-10b981?style=for-the-badge)](https://floodgate.edycu.dev/judge.html)
+  [![Landing Page](https://img.shields.io/badge/🚀_Landing-Page-06b6d4?style=for-the-badge)](https://floodgate.edycu.dev/)
+  [![Demo Video](https://img.shields.io/badge/🎬_Demo-Video-ef4444?style=for-the-badge)](https://youtu.be/9g0mxp8w5P0)
   [![Pitch Deck](https://img.shields.io/badge/📊_Pitch-Deck-f59e0b?style=for-the-badge)](https://floodgate.edycu.dev/deck.html)
   [![Architecture](https://img.shields.io/badge/🏗️_Architecture-Diagram-64748b?style=for-the-badge)](https://floodgate.edycu.dev/architecture.html)
   [![Built for Codegeist 2026](https://img.shields.io/badge/Atlassian-Codegeist_2026-0052cc?style=for-the-badge)](https://codegeist2026.devpost.com/)
@@ -187,7 +188,7 @@ docs/                   architecture diagram, Forge developer-experience log
 | Pitch deck (11 slides, arrow keys) | https://floodgate.edycu.dev/deck.html |
 | Architecture (full size) | https://floodgate.edycu.dev/architecture.html |
 | Judge test script | [DEMO.md](DEMO.md) |
-| Demo video | added at submission |
+| Demo video (2:52, YouTube) | https://youtu.be/9g0mxp8w5P0 |
 
 ## 📄 License
 
