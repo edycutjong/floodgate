@@ -13,6 +13,8 @@
   [![Pitch Deck](https://img.shields.io/badge/📊_Pitch-Deck-f59e0b?style=for-the-badge)](https://floodgate.edycu.dev/deck.html)
   [![Architecture](https://img.shields.io/badge/🏗️_Architecture-Diagram-64748b?style=for-the-badge)](https://floodgate.edycu.dev/architecture.html)
   [![Devpost](https://img.shields.io/badge/Devpost-Floodgate-003E54?style=for-the-badge&logo=devpost&logoColor=white)](https://devpost.com/software/floodgate-avc5ln)
+  [![dev.to article](https://img.shields.io/badge/dev.to-Write--up-0A0A0A?style=for-the-badge&logo=devdotto&logoColor=white)](https://dev.to/edycutjong/a-similarity-score-that-can-only-say-no-folding-a-jira-service-management-request-storm-with-zero-1mnd)
+  [![X post](https://img.shields.io/badge/X-Launch_post-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/edycutjong/status/2129154815863509317)
   [![Built for Codegeist 2026](https://img.shields.io/badge/Atlassian-Codegeist_2026-0052cc?style=for-the-badge)](https://codegeist2026.devpost.com/)
 
   <br/>
