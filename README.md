@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="docs/assets/icon.svg" alt="Floodgate icon: a white floodgate with blue water held behind a red flood line" width="144">
   <h1>Floodgate 🌊</h1>
   <p><em>One outage sends 170 near-identical tickets. Floodgate folds the true ones under one parent, refuses the look-alikes with a reason, and waits for you to press Approve.</em></p>
 
@@ -52,7 +53,7 @@ The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231
 ## 🏗️ Architecture & Tech Stack
 
 <div align="center">
-  <a href="docs/architecture.html"><img src="docs/architecture.png" alt="Floodgate architecture, all inside Atlassian Forge with no egress: Jira event triggers feed a velocity ledger in Forge SQL; a storm opens over the flood line; a fixed deterministic gate picks candidates and a subtract-only similarity scorer can only refuse, each refusal with a reason code; the Rovo agent can only store a proposal; below the approval line, after one person presses Approve fold, a time-budgeted, idempotent, resumable executor on an Async Events queue links each request to an internal parent, replies on each customer's own request through Jira REST, and closes them when a person approves the parent's close" width="100%"></a>
+  <a href="https://edycutjong.github.io/floodgate/architecture.html"><img src="docs/architecture.png" alt="Floodgate architecture, all inside Atlassian Forge with no egress: Jira event triggers feed a velocity ledger in Forge SQL; a storm opens over the flood line; a fixed deterministic gate picks candidates and a subtract-only similarity scorer can only refuse, each refusal with a reason code; the Rovo agent can only store a proposal; below the approval line, after one person presses Approve fold, a time-budgeted, idempotent, resumable executor on an Async Events queue links each request to an internal parent, replies on each customer's own request through Jira REST, and closes them when a person approves the parent's close" width="100%"></a>
 </div>
 
 ### Forge modules (`manifest.yml`)
