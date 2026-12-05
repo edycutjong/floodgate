@@ -2,7 +2,14 @@
   <img src="docs/assets/icon.svg" alt="Floodgate icon: a white floodgate with blue water held behind a red flood line" width="144">
   <h1>Floodgate 🌊</h1>
   <p><em>One outage sends 170 near-identical tickets. Floodgate folds the true ones under one parent, refuses the look-alikes with a reason, and waits for you to press Approve.</em></p>
+  <a href="https://floodgate.edycu.dev/"><img src="docs/readme-hero.png" alt="Floodgate: a request storm crosses the flood line, one person presses Approve fold, and the storm is folded under one parent with every refusal stamped with its reason" width="100%"></a>
 
+  <br/>
+
+  [![Landing Page](https://img.shields.io/badge/🚀_Landing-Page-06b6d4?style=for-the-badge)](https://floodgate.edycu.dev/)
+  [![Judge Guide](https://img.shields.io/badge/🧑‍⚖️_Judge-Guide-10b981?style=for-the-badge)](https://floodgate.edycu.dev/judge.html)
+  [![Pitch Deck](https://img.shields.io/badge/📊_Pitch-Deck-f59e0b?style=for-the-badge)](https://floodgate.edycu.dev/deck.html)
+  [![Architecture](https://img.shields.io/badge/🏗️_Architecture-Diagram-64748b?style=for-the-badge)](https://floodgate.edycu.dev/architecture.html)
   [![Built for Codegeist 2026](https://img.shields.io/badge/Atlassian-Codegeist_2026-0052cc?style=for-the-badge)](https://codegeist2026.devpost.com/)
 
   <br/>
@@ -19,9 +26,10 @@
 
 ---
 
-> **Status: offline-proven, not yet live-measured.** Everything below marked "on the demo fixture" comes from the
-> in-repo seeded fixture and in-process fakes (`npm test`, `npm run sim`, `npm run bench`). The installation link, fold
-> time on a real Jira site and screenshots are added when the app is deployed; nothing here is claimed for a live site yet.
+> **Status: deployed, not yet live-measured.** Floodgate is deployed to Forge production and installed on a Codegeist
+> development site (2026-12-05). Everything below marked "on the demo fixture" comes from the in-repo seeded fixture and
+> in-process fakes (`npm test`, `npm run sim`, `npm run bench`); fold time on a real Jira site is not measured yet, and
+> nothing here is claimed for a live site.
 
 ## 💡 The Problem & Solution
 
@@ -55,7 +63,7 @@ The Rovo agent **Floodgate** can answer "is there a storm?", "why wasn't SUP-231
 ## 🏗️ Architecture & Tech Stack
 
 <div align="center">
-  <a href="https://edycutjong.github.io/floodgate/architecture.html"><img src="docs/architecture.png" alt="Floodgate architecture, all inside Atlassian Forge with no egress: Jira event triggers feed a velocity ledger in Forge SQL; a storm opens over the flood line; a fixed deterministic gate picks candidates and a subtract-only similarity scorer can only refuse, each refusal with a reason code; the Rovo agent can only store a proposal; below the approval line, after one person presses Approve fold, a time-budgeted, idempotent, resumable executor on an Async Events queue links each request to an internal parent, replies on each customer's own request through Jira REST, and closes them when a person approves the parent's close" width="100%"></a>
+  <a href="https://floodgate.edycu.dev/architecture.html"><img src="docs/architecture.png" alt="Floodgate architecture, all inside Atlassian Forge with no egress: Jira event triggers feed a velocity ledger in Forge SQL; a storm opens over the flood line; a fixed deterministic gate picks candidates and a subtract-only similarity scorer can only refuse, each refusal with a reason code; the Rovo agent can only store a proposal; below the approval line, after one person presses Approve fold, a time-budgeted, idempotent, resumable executor on an Async Events queue links each request to an internal parent, replies on each customer's own request through Jira REST, and closes them when a person approves the parent's close" width="100%"></a>
 </div>
 
 ### Forge modules (`manifest.yml`)
@@ -124,11 +132,11 @@ presses **Approve fold**. Storing a proposal needs the same Jira permissions as 
 
 ```bash
 npm ci && npm run ui:build        # build the Custom UI before deploying
-npx -y @forge/cli@latest register # one-time: gives the app your own app id (replaces the placeholder in manifest.yml)
+npx -y @forge/cli@latest register # one-time: gives the app your own app id (replaces ours in manifest.yml)
 npx -y @forge/cli@latest deploy && npx -y @forge/cli@latest install   # pick Jira, then your JSM site
 ```
 
-Installation link for judges: **to be added after the production deploy** (see [DEMO.md](DEMO.md) for the test script).
+Install link: added at submission (production deploy done 2026-12-05). Judge test script: [DEMO.md](DEMO.md) · 30-second path: [judge page](https://floodgate.edycu.dev/judge.html).
 
 ## 🧪 Testing & CI
 
@@ -172,7 +180,14 @@ docs/                   architecture diagram, Forge developer-experience log
 
 ## 📽️ Demo Materials
 
-Judge test script: [DEMO.md](DEMO.md). Demo video: to be added.
+| Material | Link |
+|---|---|
+| Landing page | https://floodgate.edycu.dev/ |
+| Judge guide (30-second path) | https://floodgate.edycu.dev/judge.html |
+| Pitch deck (11 slides, arrow keys) | https://floodgate.edycu.dev/deck.html |
+| Architecture (full size) | https://floodgate.edycu.dev/architecture.html |
+| Judge test script | [DEMO.md](DEMO.md) |
+| Demo video | added at submission |
 
 ## 📄 License
 

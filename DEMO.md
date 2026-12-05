@@ -1,7 +1,8 @@
 # Floodgate: judge test script
 
-Status: this script has been run **offline only** (in-process fakes and the seeded fixture). Steps that touch a real
-Jira site have not been run yet; the installation link is added after the production deploy. Numbers on this page come
+Status: Floodgate is deployed to Forge production and installed on a Codegeist development site (2026-12-05). This
+script has been run **offline** (in-process fakes and the seeded fixture); the timed live run on a Jira site is pending.
+Install link: added at submission. Numbers on this page come
 from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
 
 ## What you need
@@ -11,7 +12,7 @@ from [`evidence/`](evidence/) and `npm run sim`; none is a live measurement.
 
 ## Steps (about 13 minutes of seeded replay plus setup, setup not yet timed)
 
-1. **Install** from the installation link (to be added) on your test site, choosing Jira.
+1. **Install** from the installation link (added at submission) on your test site, choosing Jira.
 2. **Open Floodgate once.** In a service project, open the queue page called **Floodgate**. The onboarding checks
    (service project, link type, parent type, transitions, permissions, reply author) run and show pass or fail with a fix
    for each. The link type `Problem/Incident` ("is caused by" / "causes") is the one fix Floodgate can create itself, for
