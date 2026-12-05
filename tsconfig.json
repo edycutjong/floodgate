@@ -12,5 +12,5 @@
     "types": ["node"],
     "outDir": "dist"
   },
-  "include": ["src", "test", "scripts", "fixtures"], "exclude": ["static", "node_modules"]
+  "include": ["src", "test", "scripts", "fixtures", "e2e", "playwright.config.ts"], "exclude": ["static", "node_modules"]
 }

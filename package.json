@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint src test scripts fixtures",
+    "lint": "eslint src test scripts fixtures e2e playwright.config.ts",
     "test": "vitest run",
     "sim": "tsx scripts/sim-decoy-storm.ts",
     "bench": "tsx scripts/bench.ts",
@@ -21,7 +21,11 @@
     "test:seeder": "python3 -I scripts/test_seed_plan.py",
     "test:tidb": "docker start floodgate-tidb >/dev/null 2>&1 || docker run -d --name floodgate-tidb -p 4000:4000 pingcap/tidb:v8.5.1 >/dev/null; sleep 4; FLOODGATE_TIDB_URL=mysql://root@127.0.0.1:4000 vitest run test/store-contract.test.ts",
     "preview:ui": "npm --prefix static/queue-page run build:preview",
-    "preview": "npm run preview:ui && tsx scripts/preview.ts"
+    "preview": "npm run preview:ui && tsx scripts/preview.ts",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "ci:full": "npm run ci && npm run e2e"
   },
   "dependencies": {
     "@forge/api": "^8.5.0",
@@ -32,6 +36,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@forge/manifest": "^13.9.0",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.5",
     "eslint": "^10.14.0",
     "fast-check": "^4.10.2",

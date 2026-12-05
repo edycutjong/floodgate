@@ -21,3 +21,8 @@ static/*/preview-build/
 .impeccable/
 DESIGN.md
 PRODUCT.md
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
