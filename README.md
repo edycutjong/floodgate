@@ -33,6 +33,12 @@
 > in-process fakes (`npm test`, `npm run sim`, `npm run bench`); fold time on a real Jira site is not measured yet, and
 > nothing here is claimed for a live site.
 
+## 📸 See it in Action
+
+<a href="https://floodgate.edycu.dev/#lab"><img src="docs/assets/readme-broll.gif" alt="Floodgate's storm recorder: a Login and SSO request storm crosses the flood line, one Approve fold press, then FOLDED: 164 answered on their own requests, 23 refused, each with a reason (seed A, demo clock ×10)" width="100%"></a>
+
+<sub>The keeper's recorder from the landing page, replaying seed A on the demo clock (×10). The same core runs live in the <a href="https://floodgate.edycu.dev/#lab">browser storm lab</a>. Full walkthrough: <a href="https://youtu.be/9g0mxp8w5P0">demo video (2:52)</a>.</sub>
+
 ## 💡 The Problem & Solution
 
 ### The Problem
